@@ -238,6 +238,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean reducedMotion;
     /** The Tenang palette this activity was created with; a different one means recreate (see paletteCheck). */
     private String appliedPalette;
+    private boolean focusLayout;
     private boolean paletteSwitching;
     /** Set just before a palette recreate, so the new Home fades in instead of popping. */
     private static boolean sFadeInAfterPaletteSwitch;
@@ -492,6 +493,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         appliedPalette = Tenang.apply(this);
+        focusLayout = FocusLayout.enabled(this);
         arrangement = Arrangement.current();
         sInstance = new java.lang.ref.WeakReference<>(this);
         SoundEffects.init(this);
@@ -1107,9 +1109,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     .build(), vpnCallback);
         }
 
-        // Silent background update check after 5 seconds on launch
-        handler.postDelayed(() -> AppUpdateManager.checkForUpdates(this, false), 5000);
-
         if (getIntent() != null && getIntent().getBooleanExtra("open_settings", false)) {
             handler.postDelayed(() -> {
                 if (screensaverActive) dismissScreensaver();
@@ -1275,6 +1274,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean onlineRefreshRunning;
 
     /** Clears the TV's app caches when due, once Home has sat idle on screen for a while. */
+    private final Runnable updateCheck = () -> AppUpdateManager.checkAutoUpdateIfDue(this);
     private final Runnable cacheClean = () -> {
         if (hasWindowFocus() && config != null) CacheCleaner.maybeRun(this, config.cacheCleanDays);
     };
@@ -1314,9 +1314,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         if (intent != null && intent.hasExtra("set_islamic_mode")) {
-            int mode = intent.getIntExtra("set_islamic_mode", MinbarManager.MODE_DOA);
-            MinbarManager.setDisplayMode(this, mode);
-            updateIslamicShelf();
+            // Home is exported. A caller may open the chooser, but only the user changes the mode.
+            showDisplayModeChoiceDialog();
+            return;
         }
         if (intent != null && intent.getBooleanExtra("open_islamic_detail", false)) {
             if (screensaverActive) dismissScreensaver();
@@ -1395,8 +1395,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (changed && !reducedMotion) {
             hero.setAlpha(0f);
             hero.setTranslationX(0f);
-            hero.setY(y + 24 * density);
-            hero.animate().alpha(1f).y(y).setDuration(320)
+            hero.setY(y + (focusLayout ? 8 : 24) * density);
+            hero.animate().alpha(1f).y(y).setDuration(focusLayout ? 150 : 320)
                     .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0.8f, 0.2f, 1f)).start();
         } else {
             hero.setAlpha(1f);
@@ -1534,7 +1534,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // On the minute tick, only switch while Home itself has focus: no dialog, menu or other app.
         if (!fromResume && !hasWindowFocus()) return false;
         String due = Tenang.currentKey(this);   // a look, or the Tenang palette due now
-        if (due.equals(appliedPalette)) return false;
+        if (due.equals(appliedPalette) && focusLayout == FocusLayout.enabled(this)) return false;
         paletteSwitching = true;
         sFadeInAfterPaletteSwitch = !reducedMotion;
         View content = findViewById(android.R.id.content);
@@ -1580,9 +1580,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         WeatherAirQuality.syncIfDue(this, this::updateWeatherAqi);
         updateIslamicShelf();
         updateInputsButton();
-        updateTopBarUserIcon();
         updateSettingsBadge();
-        handler.postDelayed(() -> AppUpdateManager.checkForUpdates(this, false), 1500);
+        handler.postDelayed(updateCheck, 1500);
         Location.Zone chosenPlace = Location.chosen(this);
         String zoneCode = (chosenPlace != null) ? chosenPlace.code : "WLY01";
         Azan.schedule(this, zoneCode);
@@ -1619,7 +1618,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             ambient.setAlpha(0f);
             syncGlassGlow();
         }
-        if (lautanList != null) lautanList.rebuild(adapter, lautanShortcuts());
         android.util.Log.i("TvHome.Perf", "tiles " + (rebuilt ? "rebuilt" : "unchanged") + " in "
                 + (android.os.SystemClock.uptimeMillis() - started) + " ms");
         // The tiles rise into place on the first launch only. Replayed on every return from an app,
@@ -1649,13 +1647,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     boolean reloadTiles() {
         updateTopBarUserIcon();
-        if (adapter != null) adapter.invalidateCache();
         // Read these before reload(): rebinding can move focus to the first tile and overwrite them.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
         final List<Cards.Card> none = Collections.emptyList();
         cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps, Cards.load(Cards.storeFile(this))), none) : none;
         boolean rebuilt = adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none));
+        if (rebuilt && lautanList != null) lautanList.rebuild(adapter, lautanShortcuts());
         lastFocusedKey = returnKey;
         lastFocused = returnSlot;
         return rebuilt;
@@ -1682,6 +1680,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        handler.removeCallbacks(updateCheck);
         if (ambientView != null) ambientView.stop();
         if (prayerUi != null) prayerUi.pause();   // nothing animates while another app is in front
         if (btnCandyBox instanceof FrameLayout) {
@@ -3084,7 +3083,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         prayerUi.setHeader(AppLanguage.getPrayerHeaderPrefix(this) + "  •  " + zoneTitle + "  •  " + PrayerTimes.getHijriDate(this));
         PrayerTimes.PrayerItem[] items = PrayerTimes.getPrayerItems(this);
         if (items != null && items.length >= 6) {
-            prayerUi.setPrayers(items, isAnimationsEnabled());
+            prayerUi.setPrayers(items, !focusLayout && !arrangement.prayerStrip() && isAnimationsEnabled());
             updatePrayerCountdown();
             if (arrangement.prayerStrip()) updatePrayerStrip(items, zoneTitle);
         }
@@ -3133,7 +3132,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         long[] w = HomeText.window(t, now);
         String[] names = AppLanguage.getPrayerNames(this);
         long minutes = (w[3] - now + 59_999) / 60_000;
-        prayerUi.setCountdown(names[(int) w[0]],
+        String previous = names[(int) w[0]];
+        if (focusLayout) previous = android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(w[3]));
+        prayerUi.setCountdown(previous,
                 HomeText.nextIn(AppLanguage.getLanguage(this), names[(int) w[1]], minutes),
                 HomeText.progress(w[2], w[3], now));
     }

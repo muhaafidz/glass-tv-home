@@ -258,7 +258,7 @@ final class WeatherAirQuality {
                         aqiPlace = st.optString("PLACE", defaultPlace);
                         aqiDateTime = st.optString("DATETIME", "");
                         isJas = true;
-                        Log.i(TAG, "Official JAS Malaysia APIMS sync successful for " + stationId + ": IPU=" + aqi + " (" + aqiStatus + ")");
+                        Log.i(TAG, "APIMS sync successful: IPU=" + aqi + " (" + aqiStatus + ")");
                     }
                 }
 
@@ -933,7 +933,7 @@ final class WeatherAirQuality {
                 return sb.toString();
             }
         } catch (Exception e) {
-            Log.w(TAG, "fetchJsonText failed for " + urlStr + ": " + e.getMessage());
+            Log.w(TAG, "Weather request failed: " + e.getClass().getSimpleName());
         } finally {
             if (conn != null) conn.disconnect();
         }

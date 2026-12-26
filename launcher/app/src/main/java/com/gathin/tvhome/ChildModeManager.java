@@ -51,23 +51,52 @@ public final class ChildModeManager {
                 .apply();
     }
 
-    public static String getPin(Context ctx) {
-        if (ctx == null) return "0000";
-        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_PIN, "0000");
+    private static final String VERIFIER = "pin_mac_v1";
+
+    static boolean enrolled(Context ctx) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.contains(VERIFIER) || prefs.contains(KEY_PIN) || isChildModeEnabled(ctx);
     }
 
-    public static void setPin(Context ctx, String pin) {
-        if (ctx == null || pin == null || pin.length() != 4) return;
-        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_PIN, pin)
-                .apply();
+    private static byte[] mac(String pin, boolean create) throws Exception {
+        java.security.KeyStore store = java.security.KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        java.security.Key key = store.getKey(VERIFIER, null);
+        if (key == null && create) {
+            javax.crypto.KeyGenerator generator = javax.crypto.KeyGenerator.getInstance("HmacSHA256", "AndroidKeyStore");
+            generator.init(new android.security.keystore.KeyGenParameterSpec.Builder(VERIFIER,
+                    android.security.keystore.KeyProperties.PURPOSE_SIGN)
+                    .setDigests(android.security.keystore.KeyProperties.DIGEST_SHA256).build());
+            key = generator.generateKey();
+        }
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(key);
+        return mac.doFinal(pin.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
     }
 
-    public static boolean verifyPin(Context ctx, String entered) {
-        if (ctx == null || entered == null) return false;
-        return entered.equals(getPin(ctx));
+    private static void save(Context ctx, String pin) throws Exception {
+        String value = android.util.Base64.encodeToString(mac(pin, true), android.util.Base64.NO_WRAP);
+        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(VERIFIER, value)
+                .remove(KEY_PIN).remove("failures").remove("retry_at").apply();
+    }
+
+    private static boolean verifyPin(Context ctx, String pin) throws Exception {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String expected = prefs.getString(VERIFIER, null);
+        // Only already-enabled legacy installations may still have the old implicit PIN.
+        boolean valid = expected == null
+                ? pin.equals(prefs.getString(KEY_PIN, isChildModeEnabled(ctx) ? "0000" : null))
+                : java.security.MessageDigest.isEqual(android.util.Base64.decode(expected, android.util.Base64.NO_WRAP),
+                        mac(pin, false));
+        if (valid) {
+            if (expected == null) save(ctx, pin);
+            else prefs.edit().remove("failures").remove("retry_at").apply();
+        } else {
+            int failures = prefs.getInt("failures", 0) + 1;
+            prefs.edit().putInt("failures", failures % 5)
+                    .putLong("retry_at", failures >= 5 ? System.currentTimeMillis() + 30000 : 0).apply();
+        }
+        return valid;
     }
 
     public static boolean isAppLocked(Context ctx, String pkg) {
@@ -120,6 +149,23 @@ public final class ChildModeManager {
      * Shows a TV-friendly 4-digit PIN dialog with a numeric keypad operable by remote control.
      */
     public static void promptPin(Context ctx, String title, String subtitle, PinCallback callback) {
+        keypad(ctx, title, subtitle, callback, false);
+    }
+
+    static void configure(Context ctx, PinCallback callback) {
+        if (enrolled(ctx)) {
+            promptPin(ctx, "Sahkan PIN Semasa", null, new PinCallback() {
+                public void onSuccess() { enroll(ctx, callback); }
+                public void onCancelled() { callback.onCancelled(); }
+            });
+        } else enroll(ctx, callback);
+    }
+
+    private static void enroll(Context ctx, PinCallback callback) {
+        keypad(ctx, "Tetapkan PIN Baharu", "Pilih 4 digit selain 0000", callback, true);
+    }
+
+    private static void keypad(Context ctx, String title, String subtitle, PinCallback callback, boolean setup) {
         float density = ctx.getResources().getDisplayMetrics().density;
         Typeface outfit = ctx.getResources().getFont(R.font.outfit);
 
@@ -195,6 +241,48 @@ public final class ChildModeManager {
             }
         };
 
+        String[] first = {null};
+        Runnable submit = () -> {
+            String pin = pinBuilder.toString();
+            pinBuilder.setLength(0);
+            updateDots.run();
+            try {
+                if (setup) {
+                    if ("0000".equals(pin)) {
+                        tvSub.setText("Pilih PIN selain 0000");
+                        return;
+                    }
+                    if (first[0] == null) {
+                        first[0] = pin;
+                        tvSub.setText("Masukkan PIN baharu sekali lagi");
+                        return;
+                    }
+                    if (!pin.equals(first[0])) {
+                        first[0] = null;
+                        tvSub.setText("PIN berbeza. Pilih PIN baharu");
+                        return;
+                    }
+                    save(ctx, pin);
+                } else {
+                    long wait = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                            .getLong("retry_at", 0) - System.currentTimeMillis();
+                    if (wait > 0 && wait <= 30000) {
+                        tvSub.setText("Cuba lagi dalam " + ((wait + 999) / 1000) + "s");
+                        return;
+                    }
+                    if (!verifyPin(ctx, pin)) {
+                        tvSub.setText("PIN salah. Sila cuba lagi.");
+                        return;
+                    }
+                }
+            } catch (Exception e) {
+                tvSub.setText("Storan keselamatan tidak tersedia.");
+                return;
+            }
+            dialogHolder[0].dismiss();
+            callback.onSuccess();
+        };
+
         // Keypad Grid (3 columns: 1-9, then Del, 0, OK)
         GridLayout grid = new GridLayout(ctx);
         grid.setColumnCount(3);
@@ -237,34 +325,12 @@ public final class ChildModeManager {
                         updateDots.run();
                     }
                 } else if (k.equals("OK")) {
-                    if (pinBuilder.length() == 4) {
-                        if (verifyPin(ctx, pinBuilder.toString())) {
-                            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-                            if (callback != null) callback.onSuccess();
-                        } else {
-                            Toast.makeText(ctx, "❌ PIN salah. Sila cuba lagi.", Toast.LENGTH_SHORT).show();
-                            pinBuilder.setLength(0);
-                            updateDots.run();
-                        }
-                    } else {
-                        Toast.makeText(ctx, "Sila masukkan 4 digit PIN", Toast.LENGTH_SHORT).show();
-                    }
-                } else {
-                    if (pinBuilder.length() < 4) {
-                        pinBuilder.append(k);
-                        updateDots.run();
-                        if (pinBuilder.length() == 4) {
-                            // Auto-verify on 4th digit
-                            if (verifyPin(ctx, pinBuilder.toString())) {
-                                if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-                                if (callback != null) callback.onSuccess();
-                            } else {
-                                Toast.makeText(ctx, "❌ PIN salah. Sila cuba lagi.", Toast.LENGTH_SHORT).show();
-                                pinBuilder.setLength(0);
-                                updateDots.run();
-                            }
-                        }
-                    }
+                    if (pinBuilder.length() == 4) submit.run();
+                    else tvSub.setText("Sila masukkan 4 digit PIN");
+                } else if (pinBuilder.length() < 4) {
+                    pinBuilder.append(k);
+                    updateDots.run();
+                    if (pinBuilder.length() == 4) submit.run();
                 }
             });
 

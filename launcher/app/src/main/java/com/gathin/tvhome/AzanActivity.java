@@ -43,8 +43,13 @@ public class AzanActivity extends Activity {
         super.onCreate(savedInstanceState);
         Tenang.applyDark(this);
         // Over the screensaver too: turn the screen on and come in front of it.
-        setShowWhenLocked(true);
-        setTurnScreenOn(true);
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
         density = getResources().getDisplayMetrics().density;
         int prayer = getIntent().getIntExtra("prayer", 4);
         Typeface outfit = getResources().getFont(R.font.outfit);

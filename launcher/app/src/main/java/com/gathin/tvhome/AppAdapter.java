@@ -166,11 +166,9 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
      * so focus follows it); hidden_apps wins over a card, and a card's package in dock_apps takes that slot.
      */
     /** What the tiles were last built from; the same list next time means there is nothing to redo. */
-    private String builtFrom;
+    private List<String> builtFrom;
 
-    void invalidateCache() {
-        builtFrom = null;
-    }
+
     /**
      * The app tiles of the last build, by component and install path: a rebuild (one app updated,
      * installed or removed) loads only what changed, and the rest keep their artwork and sampled glow.
@@ -215,9 +213,14 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                     + c.caption + '|' + c.accent);
         }
         Collections.sort(parts);
-        String signature = android.text.TextUtils.join(";", parts);
-        if (signature.equals(builtFrom) && !items.isEmpty()) return false;
-        builtFrom = signature;
+        // Policy changes must invalidate the catalog even when installed packages are unchanged.
+        parts.add(ProfileManager.getActiveProfile(ctx).id);
+        parts.add(ctx.getResources().getConfiguration().getLocales().toLanguageTags());
+        parts.add(String.valueOf(ChildModeManager.isChildModeEnabled(ctx)));
+        parts.add(new java.util.TreeSet<>(ChildModeManager.getHiddenApps(ctx)).toString());
+        parts.add(arranged.toString());
+        parts.add(String.valueOf(dockSize));
+        if (parts.equals(builtFrom) && !items.isEmpty()) return false;
         Map<String, Cards.Card> cardByPkg = new HashMap<>();
         for (Cards.Card c : cards) cardByPkg.put(c.pkg, c);
         List<Entry> fresh = new ArrayList<>();
@@ -280,6 +283,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         }
         items.clear();
         items.addAll(fresh);
+        builtFrom = parts;
         notifyDataSetChanged();
         return true;
     }

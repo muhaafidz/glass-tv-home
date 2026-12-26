@@ -699,6 +699,10 @@ public final class ModernSettingsDialog {
                                     : new String[]{"✨ Tukar ke Profil Ini", "⚙️ Urus Profil & Avatar"};
                             ob.setItems(opts, (d, which) -> {
                                 if (which == 0) {
+                                    if (p.isChild && !ChildModeManager.enrolled(activity)) {
+                                        showChangePinDialog(activity, density, outfit);
+                                        return;
+                                    }
                                     ProfileManager.setActiveProfile(activity, p.id);
                                     if (p.isChild) ChildModeManager.setChildModeEnabled(activity, true);
                                     activity.reloadTiles();
@@ -841,6 +845,12 @@ public final class ModernSettingsDialog {
             } else if (tab == TAB_APPEARANCE) {
                 // === TAB 2: APPEARANCE ===
                 addHeader(rightContent, outfit, "Appearance");
+                boolean english = AppLanguage.LANG_EN.equals(AppLanguage.getLanguage(activity));
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        english ? "Focus layout · Preview" : "Susun atur Fokus · Pratonton",
+                        english ? "Compact clock and next prayer. Close settings to apply."
+                                : "Jam ringkas dan solat seterusnya. Tutup tetapan untuk melihat perubahan.",
+                        FocusLayout.enabled(activity), checked -> FocusLayout.set(activity, checked)));
 
                 // Tenang palette (docs/REVAMP.md P7): OK cycles Auto → Malam → Senja → Embun.
                 // Rupa: OK cycles the looks (Tenang → Lautan → Sorot). Warna: OK cycles the current look's palettes.
@@ -999,6 +1009,11 @@ public final class ModernSettingsDialog {
                         "🛡️ Status Mode Kanak-kanak",
                         "Kunci aplikasi dengan PIN keselamatan 4-digit atau sembunyikan aplikasi dari skrin utama",
                         isChildOn, isChecked -> {
+                            if (!ChildModeManager.enrolled(activity)) {
+                                if (renderRightPane[0] != null) renderRightPane[0].run();
+                                showChangePinDialog(activity, density, outfit);
+                                return;
+                            }
                             ChildModeManager.promptPin(activity, "Sahkan PIN Keselamatan", "Masukkan PIN 4-digit untuk menukar mod ini", new ChildModeManager.PinCallback() {
                                 @Override
                                 public void onSuccess() {
@@ -1027,7 +1042,7 @@ public final class ModernSettingsDialog {
 
                 rightContent.addView(buildCardRow(activity, density, outfit,
                         "🔢 Tukar Kod PIN Keselamatan",
-                        "Tukar 4-digit PIN kawalan ibu bapa (PIN Semasa: " + (ChildModeManager.getPin(activity).equals("0000") ? "0000 [Lalai]" : "••••") + ")",
+                        "Tetapkan atau tukar PIN 4-digit sebelum mengaktifkan mod kanak-kanak",
                         () -> showChangePinDialog(activity, density, outfit)));
 
             } else if (tab == TAB_GENERAL) {
@@ -1480,24 +1495,26 @@ public final class ModernSettingsDialog {
     }
 
     private static void showChangePinDialog(MainActivity activity, float density, Typeface font) {
-        ChildModeManager.promptPin(activity, "Sahkan PIN Semasa", "Masukkan 4-digit PIN keselamatan semasa", new ChildModeManager.PinCallback() {
-            @Override
+        ChildModeManager.configure(activity, new ChildModeManager.PinCallback() {
             public void onSuccess() {
-                ChildModeManager.promptPin(activity, "Tetapkan PIN Baharu", "Masukkan 4-digit PIN baharu untuk kawalan ibu bapa", new ChildModeManager.PinCallback() {
-                    @Override
-                    public void onSuccess() {
-                        Toast.makeText(activity, "✅ PIN Keselamatan Berjaya Dikemaskini!", Toast.LENGTH_SHORT).show();
-                    }
-                    @Override
-                    public void onCancelled() {}
-                });
+                Toast.makeText(activity, "PIN disimpan. Pilih mod atau profil untuk meneruskan.", Toast.LENGTH_LONG).show();
             }
-            @Override
             public void onCancelled() {}
         });
     }
 
     private static void showAppLockPicker(MainActivity activity, float density, Typeface font, boolean isHideMode) {
+        if (!ChildModeManager.enrolled(activity)) {
+            showChangePinDialog(activity, density, font);
+            return;
+        }
+        ChildModeManager.promptPin(activity, "Sahkan PIN", null, new ChildModeManager.PinCallback() {
+            public void onSuccess() { openAppLockPicker(activity, density, font, isHideMode); }
+            public void onCancelled() {}
+        });
+    }
+
+    private static void openAppLockPicker(MainActivity activity, float density, Typeface font, boolean isHideMode) {
         PackageManager pm = activity.getPackageManager();
         Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
         mainIntent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);

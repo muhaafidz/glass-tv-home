@@ -20,7 +20,9 @@ final class LookType {
     private LookType() {}
 
     static void apply(View home) {
-        Arrangement.current().arrange(home);
+        Arrangement look = Arrangement.current();
+        look.arrange(home);
+        if (FocusLayout.enabled(home.getContext())) FocusLayout.apply(home, look);
         reserveClockOverhang(home);
     }
 

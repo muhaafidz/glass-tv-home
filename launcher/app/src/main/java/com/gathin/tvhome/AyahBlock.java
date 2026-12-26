@@ -22,8 +22,10 @@ final class AyahBlock {
     private final Typeface amiri, outfit;
     private final float scale;
     private final int maxWidth;
+    private final boolean focusLayout;
 
     AyahBlock(View root) {
+        focusLayout = FocusLayout.enabled(root.getContext());
         block = root.findViewById(R.id.ayahBlock);
         label = root.findViewById(R.id.ayahLabel);
         arabic = root.findViewById(R.id.ayahArabic);
@@ -45,7 +47,7 @@ final class AyahBlock {
 
     void showAyah(CharSequence labelText, String arabicText, String translation) {
         if (block == null) return;
-        if (label != null) setSize(label, 12f).setText(labelText);
+        if (label != null) setSize(label, focusLayout ? 14f : 12f).setText(labelText);
         if (arabic != null) {
             arabic.setMaxWidth(maxWidth);
             arabic.setSingleLine(false);
@@ -53,18 +55,18 @@ final class AyahBlock {
             arabic.setEllipsize(TextUtils.TruncateAt.END);
             arabic.setTextDirection(View.TEXT_DIRECTION_RTL);
             arabic.setGravity(Gravity.RIGHT);   // Arabic sits on the right edge; END would mean left in RTL
-            arabic.setIncludeFontPadding(false);
+            arabic.setIncludeFontPadding(focusLayout);
             arabic.setTypeface(amiri, Typeface.NORMAL);
             arabic.setTextColor(Design.WARM);
-            setSize(arabic, 22f).setText(arabicText.trim());
+            setSize(arabic, focusLayout ? 23f : 22f).setText(arabicText.trim());
         }
-        setBody(translation, 14f);
+        setBody(translation, focusLayout ? 16f : 14f);
         block.setVisibility(View.VISIBLE);
     }
 
     void showKhutbah(CharSequence labelText, String title, String summary) {
         if (block == null) return;
-        if (label != null) setSize(label, 12f).setText(labelText);
+        if (label != null) setSize(label, focusLayout ? 14f : 12f).setText(labelText);
         if (arabic != null) {
             arabic.setMaxWidth(maxWidth);
             arabic.setSingleLine(true);

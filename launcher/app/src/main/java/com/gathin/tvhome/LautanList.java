@@ -49,10 +49,12 @@ final class LautanList extends FrameLayout {
     private final float density;
     private final Typeface bold;
     private final Host host;
+    private final boolean compact;
 
     LautanList(Context ctx, Host host) {
         super(ctx);
         this.host = host;
+        compact = FocusLayout.enabled(ctx);
         density = getResources().getDisplayMetrics().density;
         bold = getResources().getFont(R.font.outfit_bold);
 
@@ -116,7 +118,7 @@ final class LautanList extends FrameLayout {
         row.setClickable(true);
         row.setBackground(SlashDrawable.states(density));
         row.setPadding(dp(10), dp(4), dp(22), dp(4));
-        row.setRotation(ANGLES[i % ANGLES.length]);
+        row.setRotation(compact ? 0 : ANGLES[i % ANGLES.length]);
 
         ImageView chip = new ImageView(getContext());
         chip.setScaleType(isBanner ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
@@ -135,7 +137,11 @@ final class LautanList extends FrameLayout {
         TextView word = new TextView(getContext());
         word.setText(label);
         word.setSingleLine(true);
-        word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        word.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 24 : 30);
+        if (compact) {
+            word.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            word.setMaxWidth(Math.max(dp(90), Math.round(getResources().getDisplayMetrics().widthPixels * 0.40f) - dp(132)));
+        }
         word.setTypeface(bold);
         word.setIncludeFontPadding(false);
         word.setTextColor(Design.CYAN);
@@ -162,8 +168,8 @@ final class LautanList extends FrameLayout {
             return event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
         });
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        rl.leftMargin = dp(OFFSETS_DP[i % OFFSETS_DP.length] + 12);
-        rl.topMargin = dp(gapAbove ? 16 : 2);
+        rl.leftMargin = dp(compact ? 12 : OFFSETS_DP[i % OFFSETS_DP.length] + 12);
+        rl.topMargin = dp(gapAbove ? 16 : compact ? 8 : 2);
         column.addView(row, rl);
     }
 

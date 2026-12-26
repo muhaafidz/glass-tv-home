@@ -27,7 +27,7 @@ public class LocationBroadcastReceiver extends BroadcastReceiver {
         if (ACTION_SET_WEATHER.equals(action)) {
             String cond = intent.getStringExtra("condition");
             if (cond == null) cond = intent.getStringExtra("weather");
-            Log.i(TAG, "Received SET_WEATHER: condition=" + cond);
+            if (cond != null && cond.length() > 64) return;
             MainActivity main = MainActivity.getInstance();
             if (main != null) {
                 final String finalCond = cond;
@@ -48,10 +48,10 @@ public class LocationBroadcastReceiver extends BroadcastReceiver {
         String stationId = intent.getStringExtra("station_id");
         if (stationId == null) stationId = intent.getStringExtra("id");
 
-        double lat = getDoubleExtra(intent, "lat", "latitude", 0.0);
-        double lon = getDoubleExtra(intent, "lon", "longitude", 0.0);
-
-        Log.i(TAG, "Received SET_LOCATION: query=" + query + ", stationId=" + stationId + ", lat=" + lat + ", lon=" + lon);
+        if ((query != null && query.length() > 128) || (stationId != null && stationId.length() > 64)) return;
+        double lat = coordinate(intent, "lat", "latitude");
+        double lon = coordinate(intent, "lon", "longitude");
+        boolean coordinates = Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
         AppLocationManager.Station matched = null;
         if (stationId != null && !stationId.trim().isEmpty()) {
@@ -62,7 +62,7 @@ public class LocationBroadcastReceiver extends BroadcastReceiver {
             matched = AppLocationManager.findStationByQuery(query);
         }
 
-        if (matched == null && lat != 0.0 && lon != 0.0) {
+        if (matched == null && coordinates) {
             matched = AppLocationManager.findNearestStation(lat, lon);
         }
 
@@ -73,7 +73,7 @@ public class LocationBroadcastReceiver extends BroadcastReceiver {
             new Handler(Looper.getMainLooper()).post(() -> {
                 Toast.makeText(context, "📍 Lokasi TV: " + name, Toast.LENGTH_LONG).show();
             });
-        } else if (lat != 0.0 && lon != 0.0) {
+        } else if (coordinates) {
             PrayerTimes.clearManualZone(context);
             String customName = query != null ? query : "Lokasi Tersuai";
             AppLocationManager.setCustomLocation(context, "CUSTOM", customName, customName, lat, lon);
@@ -81,7 +81,7 @@ public class LocationBroadcastReceiver extends BroadcastReceiver {
                 Toast.makeText(context, "📍 Lokasi TV: " + customName, Toast.LENGTH_LONG).show();
             });
         } else {
-            Log.w(TAG, "No matching station found for: query=" + query + ", stationId=" + stationId);
+            Log.w(TAG, "No matching station found");
             return;
         }
 
@@ -91,21 +91,14 @@ public class LocationBroadcastReceiver extends BroadcastReceiver {
         }
     }
 
-    private double getDoubleExtra(Intent intent, String key1, String key2, double def) {
-        if (intent.hasExtra(key1)) {
-            try {
-                return Double.parseDouble(intent.getStringExtra(key1));
-            } catch (Exception e) {
-                return intent.getDoubleExtra(key1, def);
-            }
+    private static double coordinate(Intent intent, String key, String alias) {
+        if (intent.getExtras() == null) return Double.NaN;
+        Object value = intent.getExtras().get(intent.hasExtra(key) ? key : alias);
+        if (value instanceof Number) return ((Number) value).doubleValue();
+        if (value instanceof String) {
+            try { return Double.parseDouble((String) value); }
+            catch (NumberFormatException ignored) { }
         }
-        if (intent.hasExtra(key2)) {
-            try {
-                return Double.parseDouble(intent.getStringExtra(key2));
-            } catch (Exception e) {
-                return intent.getDoubleExtra(key2, def);
-            }
-        }
-        return def;
+        return Double.NaN;
     }
 }

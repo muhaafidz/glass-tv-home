@@ -20,11 +20,11 @@ import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.ByteArrayOutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
@@ -126,8 +126,7 @@ public final class AppUpdateManager {
         if (activity == null || !isAutoUpdateEnabled(activity)) return;
         SharedPreferences sp = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         long lastCheck = sp.getLong(KEY_LAST_CHECK, 0);
-        // Check once every 12 hours at least
-        if (System.currentTimeMillis() - lastCheck >= 12 * 3600 * 1000L) {
+        if (UpdatePolicy.due(System.currentTimeMillis(), lastCheck, sp.getLong("attempt", 0))) {
             checkForUpdates(activity, false);
         }
     }
@@ -139,43 +138,37 @@ public final class AppUpdateManager {
     /**
      * Checks for updates. If manualCheck is true, shows feedback toasts even when up-to-date.
      */
+    private static final java.util.concurrent.atomic.AtomicBoolean checking =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
     public static void checkForUpdates(Activity activity, boolean manualCheck) {
         if (activity == null || activity.isFinishing()) return;
 
+        if (!checking.compareAndSet(false, true)) return;
+        activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putLong("attempt", System.currentTimeMillis()).apply();
         if (manualCheck) {
             Toast.makeText(activity, "🔄 Menyemak kemas kini terkini...", Toast.LENGTH_SHORT).show();
         }
 
         executor.execute(() -> {
+            HttpURLConnection conn = null;
             try {
-                URL url = new URL(VERSION_URL);
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(6000);
-                conn.setUseCaches(false);
-
-                int responseCode = conn.getResponseCode();
-                if (responseCode != HttpURLConnection.HTTP_OK) {
-                    if (manualCheck) {
-                        mainHandler.post(() -> Toast.makeText(activity, "❌ Gagal menyemak pelayan kemas kini (HTTP " + responseCode + ")", Toast.LENGTH_SHORT).show());
+                conn = open(VERSION_URL);
+                ByteArrayOutputStream data = new ByteArrayOutputStream();
+                try (InputStream in = conn.getInputStream()) {
+                    byte[] buffer = new byte[4096];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) {
+                        if (data.size() + n > 65536) throw new IOException("Metadata too large");
+                        data.write(buffer, 0, n);
                     }
-                    return;
                 }
-
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line);
-                }
-                reader.close();
-                conn.disconnect();
-
-                JSONObject json = new JSONObject(sb.toString());
+                JSONObject json = new JSONObject(data.toString("UTF-8"));
                 int remoteVersionCode = json.optInt("versionCode", 0);
                 String remoteVersionName = json.optString("versionName", "");
                 String apkUrl = json.optString("apkUrl", "");
+                if (remoteVersionCode <= 0 || !UpdatePolicy.allowedUrl(apkUrl)) throw new IOException("Invalid release");
                 String changelog = json.optString("changelog", "Penambahbaikan prestasi dan kestabilan.");
 
                 PackageManager pm = activity.getPackageManager();
@@ -188,7 +181,7 @@ public final class AppUpdateManager {
                 sp.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply();
 
                 mainHandler.post(() -> {
-                    if (activity.isFinishing()) return;
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
 
                     if (remoteVersionCode > currentVersionCode) {
                         sp.edit()
@@ -204,7 +197,7 @@ public final class AppUpdateManager {
                         }
 
                         int skippedCode = sp.getInt(KEY_SKIPPED_VERSION_CODE, 0);
-                        if (manualCheck || skippedCode < remoteVersionCode) {
+                        if (manualCheck || (activity.hasWindowFocus() && skippedCode < remoteVersionCode)) {
                             showUpdateDialog(activity, remoteVersionName, currentVersionName, changelog, apkUrl, remoteVersionCode);
                         }
                     } else {
@@ -223,8 +216,26 @@ public final class AppUpdateManager {
                 if (manualCheck) {
                     mainHandler.post(() -> Toast.makeText(activity, "❌ Ralat menyemak kemas kini. Sila pastikan Wi-Fi bersambung.", Toast.LENGTH_SHORT).show());
                 }
+            } finally {
+                if (conn != null) conn.disconnect();
+                checking.set(false);
             }
         });
+    }
+
+    private static HttpURLConnection open(String url) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(8000);
+        connection.setReadTimeout(15000);
+        connection.setUseCaches(false);
+        try {
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) throw new IOException("Unexpected status");
+            return connection;
+        } catch (IOException e) {
+            connection.disconnect();
+            throw e;
+        }
     }
 
     private static void showUpdateDialog(Activity activity, String newVersionName, String currentVersionName, String changelog, String apkUrl, int remoteVersionCode) {
@@ -243,7 +254,7 @@ public final class AppUpdateManager {
         builder.setPositiveButton("⚡ Kemas Kini Sekarang", (dialog, which) -> {
             SoundEffects.playSelect();
             dialog.dismiss();
-            downloadAndInstallApk(activity, apkUrl, newVersionName);
+            downloadAndInstallApk(activity, remoteVersionCode, newVersionName);
         });
 
         builder.setNegativeButton("⏭️ Langkau / Nanti Sahaja", (dialog, which) -> {
@@ -258,7 +269,7 @@ public final class AppUpdateManager {
     }
 
     @SuppressWarnings("deprecation")
-    private static void downloadAndInstallApk(Activity activity, String apkUrl, String versionName) {
+    private static void downloadAndInstallApk(Activity activity, int expectedVersion, String versionName) {
         // Check install permission on Android 8.0+ (Oreo, API 26+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (!activity.getPackageManager().canRequestPackageInstalls()) {
@@ -291,63 +302,67 @@ public final class AppUpdateManager {
         progressDialog.show();
 
         executor.execute(() -> {
-            File cacheDir = activity.getExternalCacheDir() != null ? activity.getExternalCacheDir() : activity.getCacheDir();
-            File apkFile = new File(cacheDir, "glass-tv-update.apk");
-
-            InputStream is = null;
-            FileOutputStream fos = null;
             HttpURLConnection conn = null;
-
+            File pending = null;
             try {
-                URL url = new URL(apkUrl);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(15000);
-                conn.connect();
-
-                int fileLength = conn.getContentLength();
-                is = conn.getInputStream();
-                fos = new FileOutputStream(apkFile);
-
-                byte[] buffer = new byte[8192];
-                long total = 0;
-                int count;
-
-                while ((count = is.read(buffer)) != -1) {
-                    total += count;
-                    fos.write(buffer, 0, count);
-                    if (fileLength > 0) {
-                        int progress = (int) (total * 100 / fileLength);
-                        mainHandler.post(() -> progressDialog.setProgress(progress));
+                File dir = new File(activity.getCacheDir(), "updates");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Storage unavailable");
+                pending = File.createTempFile("launcher-", ".part", dir);
+                conn = open(UpdatePolicy.APK);
+                long length = conn.getContentLengthLong();
+                if (length > UpdatePolicy.MAX_BYTES) throw new IOException("APK too large");
+                int total = 0;
+                try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(pending)) {
+                    byte[] buffer = new byte[32768];
+                    int n, last = -1;
+                    while ((n = in.read(buffer)) != -1) {
+                        total += n;
+                        if (total > UpdatePolicy.MAX_BYTES) throw new IOException("APK too large");
+                        out.write(buffer, 0, n);
+                        int percent = length > 0 ? (int) (total * 100L / length) : 0;
+                        if (percent > last) {
+                            last = percent;
+                            mainHandler.post(() -> progressDialog.setProgress(percent));
+                        }
                     }
                 }
-                fos.flush();
-
+                if (total == 0 || (length >= 0 && total != length)) throw new IOException("Incomplete APK");
+                verify(activity, pending, expectedVersion);
+                File apkFile = new File(dir, "launcher.apk");
+                if (!pending.renameTo(apkFile)) throw new IOException("Storage unavailable");
                 mainHandler.post(() -> {
-                    if (progressDialog.isShowing()) {
-                        progressDialog.dismiss();
-                    }
+                    if (activity.isDestroyed() || activity.isFinishing()) return;
+                    progressDialog.dismiss();
                     installApk(activity, apkFile);
                 });
-
             } catch (Exception e) {
-                Log.e(TAG, "Download error: " + e.getMessage());
+                Log.e(TAG, "Update rejected", e);
                 mainHandler.post(() -> {
-                    if (progressDialog.isShowing()) {
-                        progressDialog.dismiss();
-                    }
-                    Toast.makeText(activity, "❌ Ralat memuat turun kemas kini: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    if (activity.isDestroyed() || activity.isFinishing()) return;
+                    progressDialog.dismiss();
+                    Toast.makeText(activity, "Muat turun atau pengesahan APK gagal.", Toast.LENGTH_LONG).show();
                 });
             } finally {
-                try {
-                    if (fos != null) fos.close();
-                    if (is != null) is.close();
-                    if (conn != null) conn.disconnect();
-                } catch (Exception ignored) {
-                }
+                if (pending != null) pending.delete();
+                if (conn != null) conn.disconnect();
             }
         });
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void verify(Activity activity, File file, int expected) throws Exception {
+        PackageManager pm = activity.getPackageManager();
+        boolean modern = Build.VERSION.SDK_INT >= 28;
+        int flags = modern ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo app = pm.getPackageInfo(activity.getPackageName(), flags);
+        PackageInfo apk = pm.getPackageArchiveInfo(file.getAbsolutePath(), flags);
+        if (apk == null || !UpdatePolicy.accepts(app.packageName, apk.packageName,
+                modern ? app.getLongVersionCode() : app.versionCode,
+                modern ? apk.getLongVersionCode() : apk.versionCode, expected,
+                modern ? app.signingInfo.getApkContentsSigners() : app.signatures,
+                modern ? apk.signingInfo.getApkContentsSigners() : apk.signatures)) {
+            throw new SecurityException("Invalid launcher update");
+        }
     }
 
     private static void installApk(Activity activity, File apkFile) {
@@ -357,29 +372,11 @@ public final class AppUpdateManager {
         }
 
         try {
-            apkFile.setReadable(true, false);
-            Uri apkUri;
-            try {
-                apkUri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apkFile);
-            } catch (Exception fpe) {
-                Log.e(TAG, "FileProvider failed, attempting fallback: " + fpe.getMessage());
-                apkUri = Uri.fromFile(apkFile);
-            }
-
+            Uri apkUri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apkFile);
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-
-            try {
-                PackageManager pm = activity.getPackageManager();
-                java.util.List<android.content.pm.ResolveInfo> resInfoList = pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
-                for (android.content.pm.ResolveInfo resolveInfo : resInfoList) {
-                    String packageName = resolveInfo.activityInfo.packageName;
-                    activity.grantUriPermission(packageName, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                }
-            } catch (Exception ignored) {
-            }
 
             activity.startActivity(intent);
         } catch (Exception e) {

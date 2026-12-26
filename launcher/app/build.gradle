@@ -17,8 +17,8 @@ android {
         applicationId 'com.gathin.tvhome'
         minSdk 26
         targetSdk 34
-        versionCode 70
-        versionName '7.0.0'
+        versionCode 71
+        versionName '7.1.0-beta1'
     }
 
     buildTypes {
@@ -27,8 +27,6 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Sideloaded over ADB, never published: sign with the debug key so it installs over a debug build.
-            signingConfig signingConfigs.debug
         }
     }
 
@@ -42,6 +40,8 @@ android {
         kotlinOptions { jvmTarget = '17' }
     }
 }
+
+apply from: rootProject.file("signing.gradle")
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'

@@ -1,0 +1,31 @@
+// Local sideload builds keep the existing upgrade path. Distribution requires an explicit key.
+def keyFile = System.getenv('GLASS_KEYSTORE')
+if (project.hasProperty('distribution') && !keyFile) {
+    throw new GradleException('Distribution requires GLASS_KEYSTORE and signing credentials.')
+}
+if (keyFile) {
+    android.signingConfigs.create('distribution') {
+        storeFile = rootProject.file(keyFile)
+        storePassword = System.getenv('GLASS_STORE_PASSWORD')
+        keyAlias = System.getenv('GLASS_KEY_ALIAS')
+        keyPassword = System.getenv('GLASS_KEY_PASSWORD')
+    }
+    android.buildTypes.release.signingConfig = android.signingConfigs.distribution
+} else {
+    android.buildTypes.release.signingConfig = android.signingConfigs.debug
+}
+
+if (project.hasProperty('distribution')) {
+    def checkSigner = tasks.register('checkDistributionSigner') {
+        doLast {
+            def signing = android.signingConfigs.distribution
+            def store = java.security.KeyStore.getInstance(signing.storeFile, signing.storePassword.toCharArray())
+            def cert = store.getCertificate(signing.keyAlias)
+            def fingerprint = java.security.MessageDigest.getInstance('SHA-256').digest(cert.encoded).encodeHex().toString()
+            if (fingerprint != 'f2ebc93c2a357a5948c2621177b8b1e17656973d8a2d38385bc311e76d9bf4b9') {
+                throw new GradleException('Signing certificate differs from the published Glass TV APK.')
+            }
+        }
+    }
+    tasks.named('preBuild').configure { dependsOn(checkSigner) }
+}

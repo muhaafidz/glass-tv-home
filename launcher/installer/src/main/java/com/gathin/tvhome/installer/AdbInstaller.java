@@ -116,9 +116,9 @@ public final class AdbInstaller {
                 long apkSize = apkFile.length();
                 InputStream apkStream = new FileInputStream(apkFile);
 
-                // Open install stream: exec:pm install -r -d -S <size>
+                // Open install stream: exec:pm install -r -S <size>
                 int localId = 1;
-                String cmd = "exec:pm install -r -d -S " + apkSize + "\0";
+                String cmd = "exec:pm install -r -S " + apkSize + "\0";
                 sendMessage(out, A_OPEN, localId, 0, cmd.getBytes("UTF-8"));
 
                 Message ack = readMessage(in);
@@ -167,25 +167,12 @@ public final class AdbInstaller {
                 String res = pmOutput.toString().trim();
                 if (res.contains("Success")) {
                     postProgress(callback, 95, "Menetapkan butang Home remote kepada Glass TV...");
-                    // Set default home launcher activity so remote Home button opens Glass TV directly
                     try {
-                        int localIdHome = localId + 1;
-                        String cmdHome = "exec:cmd package set-home-activity com.gathin.tvhome/.MainActivity\0";
-                        sendMessage(out, A_OPEN, localIdHome, 0, cmdHome.getBytes("UTF-8"));
-                        Message ackHome = readMessage(in);
-                        if (ackHome.cmd == A_OKAY) {
-                            int rIdHome = ackHome.arg0;
-                            while (true) {
-                                Message mh = readMessage(in);
-                                if (mh.cmd == A_WRTE) {
-                                    sendMessage(out, A_OKAY, localIdHome, rIdHome, null);
-                                } else if (mh.cmd == A_CLSE) {
-                                    sendMessage(out, A_CLSE, localIdHome, rIdHome, null);
-                                    break;
-                                }
-                            }
-                        }
-                    } catch (Exception ignored) {}
+                        setAndVerifyHome(in, out);
+                    } catch (IOException failure) {
+                        postError(callback, "APK dipasang. Home belum disahkan. Pilih Glass TV Home dalam Tetapan > Aplikasi lalai > Home.");
+                        return;
+                    }
 
                     postProgress(callback, 100, "Pemasangan Berjaya!");
                     postSuccess(callback, "✅ Glass TV Home berjaya dipasang & butang Home remote ditetapkan ke Glass TV (" + ip + ")!");
@@ -312,24 +299,7 @@ public final class AdbInstaller {
 
                 postProgress(callback, 60, "Menetapkan butang Home remote ke Glass TV Home...");
 
-                // Execute: cmd package set-home-activity com.gathin.tvhome/.MainActivity
-                int localId = 3;
-                String cmd = "exec:cmd package set-home-activity com.gathin.tvhome/.MainActivity\0";
-                sendMessage(out, A_OPEN, localId, 0, cmd.getBytes("UTF-8"));
-
-                Message ack = readMessage(in);
-                if (ack.cmd == A_OKAY) {
-                    int remoteId = ack.arg0;
-                    while (true) {
-                        Message m = readMessage(in);
-                        if (m.cmd == A_WRTE) {
-                            sendMessage(out, A_OKAY, localId, remoteId, null);
-                        } else if (m.cmd == A_CLSE) {
-                            sendMessage(out, A_CLSE, localId, remoteId, null);
-                            break;
-                        }
-                    }
-                }
+                setAndVerifyHome(in, out);
 
                 postProgress(callback, 100, "Selesai!");
                 postSuccess(callback, "🏠 Berjaya! Butang Home pada remote TV kini ditetapkan kepada Glass TV Home.");
@@ -344,6 +314,30 @@ public final class AdbInstaller {
                 }
             }
         }).start();
+    }
+
+    private static void setAndVerifyHome(InputStream in, OutputStream out) throws IOException {
+        command(in, out, 3, "cmd package set-home-activity com.gathin.tvhome/.MainActivity");
+        String resolved = command(in, out, 4, "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME");
+        if (!HomeResult.verified(resolved)) throw new IOException("Home belum disahkan. Semak aplikasi lalai TV.");
+    }
+
+    private static String command(InputStream in, OutputStream out, int id, String shell) throws IOException {
+        sendMessage(out, A_OPEN, id, 0, ("exec:" + shell + "\0").getBytes("UTF-8"));
+        Message ack = readMessage(in);
+        if (ack.cmd != A_OKAY) throw new IOException("Arahan TV ditolak.");
+        StringBuilder result = new StringBuilder();
+        while (true) {
+            Message m = readMessage(in);
+            if (m.cmd == A_CLSE) {
+                sendMessage(out, A_CLSE, id, ack.arg0, null);
+                return result.toString();
+            }
+            if (m.cmd != A_WRTE || m.data == null || result.length() + m.data.length > 8192)
+                throw new IOException("Respons TV tidak sah.");
+            result.append(new String(m.data, "UTF-8"));
+            sendMessage(out, A_OKAY, id, ack.arg0, null);
+        }
     }
 
     private static void sendMessage(OutputStream out, int cmd, int arg0, int arg1, byte[] data) throws IOException {
@@ -381,6 +375,7 @@ public final class AdbInstaller {
         int crc = buf.getInt();
         int magic = buf.getInt();
 
+        if (len < 0 || len > 1024 * 1024 || magic != ~cmd) throw new IOException("Respons ADB tidak sah.");
         byte[] data = new byte[len];
         read = 0;
         while (read < len) {

@@ -10,14 +10,13 @@ android {
         applicationId 'com.gathin.tvhome.installer'
         minSdk 24
         targetSdk 34
-        versionCode 2
-        versionName '1.1.0'
+        versionCode 3
+        versionName '1.2.0-beta1'
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
         }
     }
 
@@ -31,8 +30,21 @@ android {
     }
 }
 
+apply from: rootProject.file("signing.gradle")
+
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.android.material:material:1.11.0'
     testImplementation 'junit:junit:4.13.2'
 }
+
+// Package the launcher produced in this build, never the previous release's checked-in asset.
+def launcherAssets = layout.buildDirectory.dir('generated/launcherAssets')
+def bundleLauncher = tasks.register('bundleLauncher', Sync) {
+    dependsOn ':app:assembleRelease'
+    from(rootProject.file('app/build/outputs/apk/release/app-release.apk'))
+    into launcherAssets
+    rename 'app-release.apk', 'glass-tv-home.apk'
+}
+android.sourceSets.main.assets.setSrcDirs([launcherAssets])
+tasks.named('preBuild').configure { dependsOn(bundleLauncher) }
