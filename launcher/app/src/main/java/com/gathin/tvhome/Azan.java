@@ -45,6 +45,8 @@ final class Azan {
 
     /** An alarm delivered this late (the TV was asleep) is let go rather than played out of time. */
     static final long LATE_MS = 2 * 60 * 1000L;
+    /** How close to an azan a new timetable leaves its alarm alone. */
+    static final long SETTLE_MS = 5 * 60 * 1000L;
     /** Where the azan itself begins in the KLCC recording (before it: birds and the park). */
     static final int KLCC_START_MS = 12_000;
 
@@ -86,7 +88,7 @@ final class Azan {
     }
 
     /** Sets the alarm for the next prayer that is on, today or tomorrow; clears it when none is. */
-    static void schedule(Context ctx, String zone) {
+    static synchronized void schedule(Context ctx, String zone) {
         AlarmManager am = ctx.getSystemService(AlarmManager.class);
         PendingIntent old = pending(ctx, -1, 0, PendingIntent.FLAG_NO_CREATE);
         if (old != null) am.cancel(old);
@@ -137,8 +139,29 @@ final class Azan {
         }
     }
 
+    /**
+     * A timetable arrived in the background: sets the alarm again, unless an azan is about to play or just
+     * has, when times a minute or two apart could skip it or play it twice.
+     */
+    static void timesChanged(Context ctx) {
+        long now = System.currentTimeMillis();
+        SharedPreferences p = prefs(ctx);
+        if (!settled(now, p.getLong("next_at", 0), p.getLong("fired_at", 0))) return;
+        reschedule(ctx);
+    }
+
+    static boolean settled(long now, long nextAt, long firedAt) {
+        return Math.abs(now - nextAt) >= SETTLE_MS && Math.abs(now - firedAt) >= SETTLE_MS;
+    }
+
+    /** Sets the alarm again after the place changed. */
+    static void reschedule(Context ctx) {
+        schedule(ctx, prefs(ctx).getString("zone", "WLY01"));
+    }
+
     private static PendingIntent pending(Context ctx, int prayer, long when, int flags) {
         Intent i = new Intent(ctx, AzanReceiver.class).putExtra("prayer", prayer).putExtra("at", when);
+        if (when > 0) prefs(ctx).edit().putLong("next_at", when).apply();
         return PendingIntent.getBroadcast(ctx, 0, i, flags | PendingIntent.FLAG_IMMUTABLE);
     }
 

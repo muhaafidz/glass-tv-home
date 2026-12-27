@@ -16,6 +16,7 @@ public class AzanReceiver extends BroadcastReceiver {
         int prayer = intent.getIntExtra("prayer", -1);
         long at = intent.getLongExtra("at", 0);
         String zone = Azan.prefs(ctx).getString("zone", "");
+        Azan.prefs(ctx).edit().putLong("fired_at", System.currentTimeMillis()).apply();
         try {
             PowerManager pm = ctx.getSystemService(PowerManager.class);
             boolean awake = pm == null || pm.isInteractive();

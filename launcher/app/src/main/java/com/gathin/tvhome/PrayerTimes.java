@@ -37,7 +37,10 @@ final class PrayerTimes {
     private static final String TAG = "TvHome.Prayer";
     private static final String PREFS_NAME = "prayer_times_cache";
     private static final String KEY_JSON = "takwim_wly01";
-    private static final String KEY_MONTH = "takwim_month";
+    private static final String KEY_ZONE = "cached_zone";
+    /** How long after a fetch before the next automatic one; soon when the network was not up yet (boot). */
+    private static final long RETRY_MS = 30 * 60_000L, OFFLINE_RETRY_MS = 2 * 60_000L;
+    private static volatile long nextTry;
 
     // Coordinates for Putrajaya
     private static final double LATITUDE = 2.9264;
@@ -60,7 +63,7 @@ final class PrayerTimes {
 
     static Day day(Context ctx, String zone, Calendar date) {
         if (zone == null || zone.isEmpty()) zone = getJakimZone(ctx);
-        long[] times = getTimesForToday(ctx, date.get(Calendar.DAY_OF_MONTH));
+        long[] times = cachedTimes(ctx, date);
         if (times == null || times.length < 6) {
             times = calculateFallback(ctx, date);
         }
@@ -88,32 +91,31 @@ final class PrayerTimes {
 
     /** Forces an immediate background sync for the active location/zone. */
     static void sync(Context context, Runnable onUpdated) {
-        syncInternal(context, onUpdated, true);
+        syncInternal(context, onUpdated);
     }
 
-    /** Refresh timetable in background if needed (once a month / day). */
+    /** Refreshes the timetable in the background when the one kept is not for today and this zone. */
     static void syncIfDue(Context context, Runnable onUpdated) {
-        syncInternal(context, onUpdated, false);
+        if (!GlassApplication.online() || getJakimZone(context).isEmpty()) return;
+        if (android.os.SystemClock.elapsedRealtime() < nextTry) return;
+        if (cachedTimes(context, Calendar.getInstance()) != null) return;
+        syncInternal(context, onUpdated);
     }
 
-    private static void syncInternal(Context context, Runnable onUpdated, boolean force) {
+    private static void syncInternal(Context context, Runnable onUpdated) {
         if(!GlassApplication.online()) return;
+        nextTry = android.os.SystemClock.elapsedRealtime() + RETRY_MS;
         new Thread(() -> {
             try {
                 SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                 Calendar now = Calendar.getInstance();
-                int currentMonth = now.get(Calendar.YEAR) * 100 + (now.get(Calendar.MONTH) + 1);
                 String zone = getJakimZone(context);
-                String cachedZone = prefs.getString("cached_zone", "");
-
-                if (!force && zone != null && zone.equals(cachedZone) && prefs.getInt(KEY_MONTH, 0) == currentMonth && prefs.contains(KEY_JSON)) {
-                    return; // already have this month's takwim
-                }
+                if (zone.isEmpty()) return;   // no timetable covers this place
 
                 int year = now.get(Calendar.YEAR);
                 int month = now.get(Calendar.MONTH) + 1;
 
-                if (zone != null && zone.startsWith("SGP")) {
+                if (zone.startsWith("SGP")) {
                     // Majlis Ugama Islam Singapura (MUIS) official timetable via Aladhan Method 11
                     String urlStr = "https://api.aladhan.com/v1/calendarByCity/" + year + "/" + month + "?city=Singapore&country=Singapore&method=11";
                     URL url = new URL(urlStr);
@@ -133,20 +135,12 @@ final class PrayerTimes {
 
                         JSONObject converted = convertAladhanToTakwim(sb.toString(), zone, year, month, TimeZone.getTimeZone("Asia/Singapore"));
                         if (converted != null) {
-                            prefs.edit()
-                                    .putString(KEY_JSON, converted.toString())
-                                    .putInt(KEY_MONTH, currentMonth)
-                                    .putString("cached_zone", zone)
-                                    .apply();
-
-                            if (onUpdated != null) {
-                                new Handler(Looper.getMainLooper()).post(onUpdated);
-                            }
+                            save(context, zone, converted.toString(), onUpdated);
                             Log.i(TAG, "Synced MUIS Singapore prayer times successfully");
                             return;
                         }
                     }
-                } else if (zone != null && zone.startsWith("ID_")) {
+                } else if (zone.startsWith("ID_")) {
                     // Indonesia (Kemenag) via Aladhan Method 20
                     double lat = prefs.contains("manual_lat")
                             ? Double.parseDouble(prefs.getString("manual_lat", String.valueOf(AppLocationManager.getLatitude(context))))
@@ -174,21 +168,13 @@ final class PrayerTimes {
                                 : (lon < 125.0 ? TimeZone.getTimeZone("Asia/Makassar") : TimeZone.getTimeZone("Asia/Jayapura"));
                         JSONObject converted = convertAladhanToTakwim(sb.toString(), zone, year, month, idTz);
                         if (converted != null) {
-                            prefs.edit()
-                                    .putString(KEY_JSON, converted.toString())
-                                    .putInt(KEY_MONTH, currentMonth)
-                                    .putString("cached_zone", zone)
-                                    .apply();
-
-                            if (onUpdated != null) {
-                                new Handler(Looper.getMainLooper()).post(onUpdated);
-                            }
+                            save(context, zone, converted.toString(), onUpdated);
                             Log.i(TAG, "Synced Kemenag Indonesia prayer times successfully");
                             return;
                         }
                     }
                 } else {
-                    String apiZone = (zone != null && zone.contains("_")) ? zone.split("_")[0] : zone;
+                    String apiZone = zone.contains("_") ? zone.split("_")[0] : zone;
                     URL url = new URL("https://api.waktusolat.app/v2/solat/" + apiZone);
                     GlassApplication.requireOnline();
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -203,22 +189,26 @@ final class PrayerTimes {
                         while ((line = reader.readLine()) != null) sb.append(line);
                         reader.close();
 
-                        prefs.edit()
-                                .putString(KEY_JSON, sb.toString())
-                                .putInt(KEY_MONTH, currentMonth)
-                                .putString("cached_zone", zone)
-                                .apply();
-
-                        if (onUpdated != null) {
-                            new Handler(Looper.getMainLooper()).post(onUpdated);
-                        }
+                        save(context, zone, sb.toString(), onUpdated);
                         Log.i(TAG, "Synced prayer times for zone " + zone + " successfully");
                     }
                 }
             } catch (Exception e) {
+                if (e instanceof java.io.IOException) {
+                    nextTry = android.os.SystemClock.elapsedRealtime() + OFFLINE_RETRY_MS;
+                }
                 Log.w(TAG, "Prayer sync offline/failed: " + e.getMessage());
             }
         }, "prayer-sync").start();
+    }
+
+    /** Keeps a fetched timetable, and sets the azan again: its alarm may be on calculated or old times. */
+    private static synchronized void save(Context context, String zone, String json, Runnable onUpdated) {
+        if (!zone.equals(getJakimZone(context))) return;   // a slow answer for the place before this one
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString(KEY_JSON, json).putString(KEY_ZONE, zone).apply();
+        Azan.timesChanged(context);
+        if (onUpdated != null) new Handler(Looper.getMainLooper()).post(onUpdated);
     }
 
     private static JSONObject convertAladhanToTakwim(String rawJson, String zone, int year, int month, TimeZone tz) {
@@ -288,121 +278,6 @@ final class PrayerTimes {
         }
     }
 
-    public static class PrayerZone {
-        public final String code;
-        public final String state;
-        public final String name;
-        public final double lat;
-        public final double lon;
-
-        public PrayerZone(String code, String state, String name, double lat, double lon) {
-            this.code = code;
-            this.state = state;
-            this.name = name;
-            this.lat = lat;
-            this.lon = lon;
-        }
-
-        public String getDisplayName() {
-            return name + " (" + state + " • " + code + ")";
-        }
-    }
-
-    private static final List<PrayerZone> PRESET_ZONES = new ArrayList<>();
-
-    static {
-        // W.P. Kuala Lumpur & Putrajaya (Separated)
-        PRESET_ZONES.add(new PrayerZone("WLY01", "W.P. Kuala Lumpur", "Kuala Lumpur", 3.1412, 101.6865));
-        PRESET_ZONES.add(new PrayerZone("WLY01_PJ", "W.P. Putrajaya", "Putrajaya", 2.9158, 101.6909));
-        PRESET_ZONES.add(new PrayerZone("WLY02", "W.P.", "Labuan", 5.3347, 115.2289));
-
-        // Selangor
-        PRESET_ZONES.add(new PrayerZone("SGR01", "Selangor", "Shah Alam, Petaling, Gombak, Sepang", 3.0683, 101.5058));
-        PRESET_ZONES.add(new PrayerZone("SGR02", "Selangor", "Kuala Selangor, Sabak Bernam", 3.3500, 101.2500));
-        PRESET_ZONES.add(new PrayerZone("SGR03", "Selangor", "Klang, Kuala Langat, Banting", 3.0108, 101.4081));
-
-        // Melaka
-        PRESET_ZONES.add(new PrayerZone("MLK01", "Melaka", "Bandaraya Melaka, Alor Gajah, Jasin", 2.1909, 102.2571));
-
-        // Negeri Sembilan
-        PRESET_ZONES.add(new PrayerZone("NGS02", "Negeri Sembilan", "Seremban, Port Dickson, Nilai", 2.6953, 101.9056));
-        PRESET_ZONES.add(new PrayerZone("NGS01", "Negeri Sembilan", "Tampin, Jempol", 2.4700, 102.2300));
-
-        // Johor
-        PRESET_ZONES.add(new PrayerZone("JHR02", "Johor", "Johor Bahru, Pasir Gudang, Kulai", 1.4947, 103.7419));
-        PRESET_ZONES.add(new PrayerZone("JHR03", "Johor", "Batu Pahat, Muar, Tangkak, Segamat", 1.9191, 102.8658));
-        PRESET_ZONES.add(new PrayerZone("JHR04", "Johor", "Kluang, Mersing", 2.0306, 103.3214));
-
-        // Pulau Pinang
-        PRESET_ZONES.add(new PrayerZone("PNG01", "Pulau Pinang", "Seluruh Negeri Pulau Pinang", 5.3942, 100.3983));
-
-        // Perak
-        PRESET_ZONES.add(new PrayerZone("PRK02", "Perak", "Ipoh, Batu Gajah, Kampar", 4.6397, 101.1083));
-        PRESET_ZONES.add(new PrayerZone("PRK03", "Perak", "Taiping, Bagan Serai, Parit Buntar", 4.8569, 100.7417));
-        PRESET_ZONES.add(new PrayerZone("PRK04", "Perak", "Lumut, Manjung, Pangkor, Sitiawan", 4.1953, 100.6728));
-        PRESET_ZONES.add(new PrayerZone("PRK01", "Perak", "Tapah, Slim River, Tanjung Malim", 3.6800, 101.5200));
-
-        // Kedah & Perlis
-        PRESET_ZONES.add(new PrayerZone("KDH01", "Kedah", "Kota Setar, Pokok Sena, Kubang Pasu", 6.1371, 100.3469));
-        PRESET_ZONES.add(new PrayerZone("KDH02", "Kedah", "Kuala Muda, Yan, Pendang, Sungai Petani", 5.6297, 100.4677));
-        PRESET_ZONES.add(new PrayerZone("KDH07", "Kedah", "Pulau Langkawi", 6.3316, 99.8585));
-        PRESET_ZONES.add(new PrayerZone("PLS01", "Perlis", "Kangar, Padang Besar, Arau", 6.4299, 100.2109));
-
-        // Pahang
-        PRESET_ZONES.add(new PrayerZone("PHG02", "Pahang", "Kuantan, Pekan, Muadzam Shah", 3.8192, 103.2966));
-        PRESET_ZONES.add(new PrayerZone("PHG03", "Pahang", "Jerantut, Temerloh, Maran, Bera", 3.4478, 102.4178));
-        PRESET_ZONES.add(new PrayerZone("PHG04", "Pahang", "Bentong, Raub, Lipis", 3.5200, 101.9000));
-        PRESET_ZONES.add(new PrayerZone("PHG06", "Pahang", "Cameron Highlands", 4.4700, 101.3800));
-
-        // Terengganu & Kelantan
-        PRESET_ZONES.add(new PrayerZone("TRG01", "Terengganu", "Kuala Terengganu, Marang, Kuala Nerus", 5.3117, 103.1325));
-        PRESET_ZONES.add(new PrayerZone("TRG04", "Terengganu", "Kemaman, Dungun", 4.2622, 103.4258));
-        PRESET_ZONES.add(new PrayerZone("KTN01", "Kelantan", "Kota Bharu, Bachok, Pasir Puteh, Tumpat", 6.1256, 102.2386));
-        PRESET_ZONES.add(new PrayerZone("KTN02", "Kelantan", "Machang, Pasir Mas, Tanah Merah", 5.7600, 102.2100));
-
-        // Sabah
-        PRESET_ZONES.add(new PrayerZone("SBH07", "Sabah", "Kota Kinabalu, Penampang, Tuaran, Papar", 6.0971, 116.1665));
-        PRESET_ZONES.add(new PrayerZone("SBH03", "Sabah", "Tawau, Balung, Merotai, Kalabakan", 4.2564, 117.8931));
-        PRESET_ZONES.add(new PrayerZone("SBH05", "Sabah", "Kudat, Kota Marudu, Pitas, Sandakan", 5.8456, 118.0678));
-
-        // Sarawak
-        PRESET_ZONES.add(new PrayerZone("SWK08", "Sarawak", "Kuching, Bau, Lundu, Samarahan, Serian", 1.5622, 110.3889));
-        PRESET_ZONES.add(new PrayerZone("SWK04", "Sarawak", "Bintulu, Tatau, Sebauh", 3.1772, 113.0412));
-        PRESET_ZONES.add(new PrayerZone("SWK02", "Sarawak", "Miri, Niah, Bekenu, Sibuti", 4.4947, 114.0434));
-        PRESET_ZONES.add(new PrayerZone("SWK05", "Sarawak", "Sibu, Mukah, Kanowit, Song", 2.2981, 111.8344));
-
-        // Singapura (MUIS)
-        PRESET_ZONES.add(new PrayerZone("SGP01", "Singapura (Singapore)", "Singapura", 1.3521, 103.8198));
-
-        // Indonesia (KEMENAG)
-        PRESET_ZONES.add(new PrayerZone("ID_JKT", "Indonesia: DKI Jakarta", "Jakarta", -6.2088, 106.8456));
-        PRESET_ZONES.add(new PrayerZone("ID_BDG", "Indonesia: Jawa Barat", "Bandung", -6.9175, 107.6191));
-        PRESET_ZONES.add(new PrayerZone("ID_BKR", "Indonesia: Jawa Barat", "Bekasi & Bogor", -6.2383, 106.9756));
-        PRESET_ZONES.add(new PrayerZone("ID_SBY", "Indonesia: Jawa Timur", "Surabaya", -7.2575, 112.7521));
-        PRESET_ZONES.add(new PrayerZone("ID_MLG", "Indonesia: Jawa Timur", "Malang", -7.9797, 112.6304));
-        PRESET_ZONES.add(new PrayerZone("ID_SMG", "Indonesia: Jawa Tengah", "Semarang", -6.9667, 110.4167));
-        PRESET_ZONES.add(new PrayerZone("ID_SOC", "Indonesia: Jawa Tengah", "Surakarta (Solo)", -7.5755, 110.8243));
-        PRESET_ZONES.add(new PrayerZone("ID_JOG", "Indonesia: D.I. Yogyakarta", "Yogyakarta", -7.7956, 110.3695));
-        PRESET_ZONES.add(new PrayerZone("ID_MDN", "Indonesia: Sumatera Utara", "Medan", 3.5952, 98.6722));
-        PRESET_ZONES.add(new PrayerZone("ID_BTJ", "Indonesia: Aceh", "Banda Aceh", 5.5483, 95.3238));
-        PRESET_ZONES.add(new PrayerZone("ID_PDG", "Indonesia: Sumatera Barat", "Padang", -0.9471, 100.4172));
-        PRESET_ZONES.add(new PrayerZone("ID_PKU", "Indonesia: Riau", "Pekanbaru", 0.5071, 101.4478));
-        PRESET_ZONES.add(new PrayerZone("ID_BTH", "Indonesia: Kepulauan Riau", "Batam", 1.1301, 104.0529));
-        PRESET_ZONES.add(new PrayerZone("ID_PLM", "Indonesia: Sumatera Selatan", "Palembang", -2.9761, 104.7754));
-        PRESET_ZONES.add(new PrayerZone("ID_BDJ", "Indonesia: Kalimantan Selatan", "Banjarmasin", -3.3194, 114.5908));
-        PRESET_ZONES.add(new PrayerZone("ID_BPN", "Indonesia: Kalimantan Timur", "Balikpapan & IKN", -1.2379, 116.8529));
-        PRESET_ZONES.add(new PrayerZone("ID_SMD", "Indonesia: Kalimantan Timur", "Samarinda", -0.5022, 117.1536));
-        PRESET_ZONES.add(new PrayerZone("ID_PNK", "Indonesia: Kalimantan Barat", "Pontianak", -0.0263, 109.3425));
-        PRESET_ZONES.add(new PrayerZone("ID_DPS", "Indonesia: Bali", "Denpasar", -8.6705, 115.2126));
-        PRESET_ZONES.add(new PrayerZone("ID_MTR", "Indonesia: Nusa Tenggara Barat", "Mataram", -8.5833, 116.1167));
-        PRESET_ZONES.add(new PrayerZone("ID_UPG", "Indonesia: Sulawesi Selatan", "Makassar", -5.1477, 119.4327));
-        PRESET_ZONES.add(new PrayerZone("ID_MDC", "Indonesia: Sulawesi Utara", "Manado", 1.4748, 124.8421));
-    }
-
-    public static List<PrayerZone> getPresetZones() {
-        return Collections.unmodifiableList(PRESET_ZONES);
-    }
-
     public static String getActiveZone(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (prefs.contains("manual_prayer_zone")) {
@@ -416,10 +291,8 @@ final class PrayerTimes {
         if (prefs.contains("manual_prayer_zone_name")) {
             return prefs.getString("manual_prayer_zone_name", "Putrajaya & Kuala Lumpur");
         }
-        String zone = getActiveZone(context);
-        for (PrayerZone pz : PRESET_ZONES) {
-            if (pz.code.equalsIgnoreCase(zone)) return pz.name;
-        }
+        Location.Zone zone = Location.byCode(getActiveZone(context));
+        if (zone != null) return zone.town;
         return AppLocationManager.getLocationName(context);
     }
 
@@ -455,7 +328,7 @@ final class PrayerTimes {
                 .putString("manual_lat", String.valueOf(lat))
                 .putString("manual_lon", String.valueOf(lon))
                 .remove(KEY_JSON)
-                .remove("cached_zone")
+                .remove(KEY_ZONE)
                 .apply();
         sync(context, null);
     }
@@ -470,65 +343,14 @@ final class PrayerTimes {
         }
     }
 
-    public static void setPrayerZone(Context context, PrayerZone zone) {
-        if (zone == null) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit()
-                .putString("manual_prayer_zone", zone.code)
-                .putString("manual_prayer_zone_name", zone.name)
-                .putString("manual_lat", String.valueOf(zone.lat))
-                .putString("manual_lon", String.valueOf(zone.lon))
-                .apply();
-        sync(context, null);
-    }
-
+    /** The zone picked by hand, else the station's; "" where no timetable covers the place. */
     private static String getJakimZone(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (prefs.contains("manual_prayer_zone")) {
             return prefs.getString("manual_prayer_zone", "WLY01");
         }
-        String loc = AppLocationManager.getLocationName(context).toLowerCase(Locale.ROOT);
-        String stationId = AppLocationManager.getStationId(context).toUpperCase(Locale.ROOT);
-
-        if (loc.contains("singapore") || loc.contains("singapura") || stationId.startsWith("SG")) return "SGP01";
-        if (loc.contains("jakarta") || stationId.equals("ID01")) return "ID_JKT";
-        if (loc.contains("bandung") || stationId.equals("ID02")) return "ID_BDG";
-        if (loc.contains("surabaya") || stationId.equals("ID03")) return "ID_SBY";
-        if (loc.contains("medan") || stationId.equals("ID04")) return "ID_MDN";
-        if (loc.contains("batam") || stationId.equals("ID05")) return "ID_BTH";
-        if (loc.contains("bali") || loc.contains("denpasar") || stationId.equals("ID06")) return "ID_DPS";
-
-        if (loc.contains("putrajaya") || stationId.equals("CA17W")) return "WLY01_PJ";
-        if (loc.contains("kuala lumpur") || loc.contains("cheras") || loc.contains("batu muda")) return "WLY01";
-        if (loc.contains("labuan")) return "WLY02";
-        if (loc.contains("melaka") || loc.contains("alor gajah") || loc.contains("rambai")) return "MLK01";
-        if (loc.contains("petaling") || loc.contains("shah alam")) return "SGR01";
-        if (loc.contains("klang") || loc.contains("banting")) return "SGR03";
-        if (loc.contains("seremban") || loc.contains("nilai") || loc.contains("port dickson")) return "NGS02";
-        if (loc.contains("johor") || loc.contains("larkin") || loc.contains("pasir gudang")) return "JHR02";
-        if (loc.contains("batu pahat")) return "JHR03";
-        if (loc.contains("kluang")) return "JHR04";
-        if (loc.contains("tangkak")) return "JHR01";
-        if (loc.contains("pinang") || loc.contains("seberang") || loc.contains("minden")) return "PNG01";
-        if (loc.contains("ipoh") || loc.contains("tasek") || loc.contains("taiping")) return "PRK02";
-        if (loc.contains("manjung")) return "PRK01";
-        if (loc.contains("alor setar")) return "KDH01";
-        if (loc.contains("sungai petani")) return "KDH02";
-        if (loc.contains("langkawi")) return "KDH07";
-        if (loc.contains("perlis") || loc.contains("kangar")) return "PLS01";
-        if (loc.contains("kuantan")) return "PHG02";
-        if (loc.contains("temerloh")) return "PHG04";
-        if (loc.contains("terengganu") || loc.contains("kemaman")) return "TRG01";
-        if (loc.contains("kota bharu") || loc.contains("kelantan")) return "KTN01";
-        if (loc.contains("kota kinabalu")) return "SBH07";
-        if (loc.contains("sandakan")) return "SBH05";
-        if (loc.contains("tawau")) return "SBH03";
-        if (loc.contains("kuching")) return "SWK08";
-        if (loc.contains("miri")) return "SWK04";
-        if (loc.contains("bintulu")) return "SWK06";
-        if (loc.contains("sibu")) return "SWK05";
-
-        return "WLY01"; // Default Putrajaya
+        return Location.zoneFor(AppLocationManager.getStationId(context),
+                AppLocationManager.getLatitude(context), AppLocationManager.getLongitude(context));
     }
 
     static class PrayerItem {
@@ -548,15 +370,14 @@ final class PrayerTimes {
     /** Today's six prayer times (epoch ms, PrayerTimes order), from the JAKIM cache or the calculation. */
     static long[] todayTimes(Context context) {
         Calendar now = Calendar.getInstance();
-        long[] times = getTimesForToday(context, now.get(Calendar.DAY_OF_MONTH));
+        long[] times = cachedTimes(context, now);
         return times != null && times.length >= 6 ? times : calculateFallback(context, now);
     }
 
     /** Returns all 6 prayers for today with formatted times and status. */
     static PrayerItem[] getPrayerItems(Context context) {
         Calendar now = Calendar.getInstance();
-        int day = now.get(Calendar.DAY_OF_MONTH);
-        long[] times = getTimesForToday(context, day);
+        long[] times = cachedTimes(context, now);
         if (times == null || times.length < 6) {
             times = calculateFallback(context, now);
         }
@@ -588,8 +409,7 @@ final class PrayerTimes {
     /** Returns formatted clean UI CharSequence with highlighted next prayer, bold and legible. */
     static CharSequence getFormatted(Context context) {
         Calendar now = Calendar.getInstance();
-        int day = now.get(Calendar.DAY_OF_MONTH);
-        long[] times = getTimesForToday(context, day);
+        long[] times = cachedTimes(context, now);
 
         if (times == null || times.length < 6) {
             times = calculateFallback(context, now);
@@ -620,7 +440,7 @@ final class PrayerTimes {
         if (nextIdx == 0 && times[0] < nowMs) {
             Calendar tomorrow = (Calendar) now.clone();
             tomorrow.add(Calendar.DAY_OF_MONTH, 1);
-            long[] tomTimes = getTimesForToday(context, tomorrow.get(Calendar.DAY_OF_MONTH));
+            long[] tomTimes = cachedTimes(context, tomorrow);
             if (tomTimes == null || tomTimes.length < 6) tomTimes = calculateFallback(context, tomorrow);
             if (tomTimes != null && tomTimes.length > 0) displayTimeMs = tomTimes[0];
         }
@@ -664,27 +484,38 @@ final class PrayerTimes {
         return sb;
     }
 
-    private static long[] getTimesForToday(Context context, int day) {
+    /**
+     * The kept timetable's times for {@code date}; null when it is another zone's or another month's, or
+     * has no such day, and the times are calculated instead.
+     */
+    private static long[] cachedTimes(Context context, Calendar date) {
         try {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String jsonStr = prefs.getString(KEY_JSON, null);
-            if (jsonStr == null) return null;
+            if (jsonStr == null || !getJakimZone(context).equals(prefs.getString(KEY_ZONE, ""))) return null;
 
-            JSONObject obj = new JSONObject(jsonStr);
-            JSONArray prayers = obj.getJSONArray("prayers");
+            JSONArray prayers = new JSONObject(jsonStr).getJSONArray("prayers");
             for (int i = 0; i < prayers.length(); i++) {
                 JSONObject p = prayers.getJSONObject(i);
-                if (p.optInt("day") == day) {
-                    long[] res = new long[6];
-                    for (int k = 0; k < 6; k++) {
-                        res[k] = p.getLong(PRAYER_KEYS[k]) * 1000L;
-                    }
-                    return res;
+                if (p.optInt("day") != date.get(Calendar.DAY_OF_MONTH)) continue;
+                long[] res = new long[6];
+                for (int k = 0; k < 6; k++) {
+                    res[k] = p.getLong(PRAYER_KEYS[k]) * 1000L;
+                    if (!onDate(res[k], date)) return null;
                 }
+                return res;
             }
         } catch (Exception ignored) {
         }
         return null;
+    }
+
+    /** Whether a prayer time belongs to {@code date}: within 18 hours of its noon, so any other month is out. */
+    static boolean onDate(long time, Calendar date) {
+        Calendar noon = (Calendar) date.clone();
+        noon.set(Calendar.HOUR_OF_DAY, 12);
+        noon.set(Calendar.MINUTE, 0);
+        return Math.abs(time - noon.getTimeInMillis()) < 18 * 3600_000L;
     }
 
     /** Astronomical calculation fallback based on user's active Malaysian, Singapore, or Indonesian location. */
@@ -704,7 +535,7 @@ final class PrayerTimes {
                 || stationId.startsWith("SG")
                 || loc.contains("singapore")
                 || loc.contains("singapura");
-        boolean isIndonesia = (zone != null && zone.startsWith("ID_"))
+        boolean isIndonesia = (zone.startsWith("ID_"))
                 || stationId.startsWith("ID")
                 || loc.contains("indonesia");
 
@@ -719,7 +550,8 @@ final class PrayerTimes {
                 tz = 9.0; // WIT
             }
         } else {
-            tz = 8.0; // Malaysia & Singapore (UTC+8)
+            // Malaysia & Singapore are UTC+8; anywhere else no timetable covers, go by the TV's own clock.
+            tz = zone.isEmpty() ? cal.getTimeZone().getOffset(cal.getTimeInMillis()) / 3600_000.0 : 8.0;
         }
 
         int year = cal.get(Calendar.YEAR);
@@ -816,7 +648,7 @@ final class PrayerTimes {
     static java.util.List<ScheduleItem> getFullSchedule(Context context) {
         java.util.List<ScheduleItem> list = new java.util.ArrayList<>();
         Calendar now = Calendar.getInstance();
-        long[] times = getTimesForToday(context, now.get(Calendar.DAY_OF_MONTH));
+        long[] times = cachedTimes(context, now);
         if (times == null || times.length < 6) times = calculateFallback(context, now);
 
         long nowMs = now.getTimeInMillis();
@@ -843,7 +675,7 @@ final class PrayerTimes {
     /** Returns short summary of next prayer (e.g. for screensaver). */
     static String getNextPrayerSummary(Context context) {
         Calendar now = Calendar.getInstance();
-        long[] times = getTimesForToday(context, now.get(Calendar.DAY_OF_MONTH));
+        long[] times = cachedTimes(context, now);
         if (times == null || times.length < 6) times = calculateFallback(context, now);
 
         long nowMs = now.getTimeInMillis();
@@ -867,7 +699,7 @@ final class PrayerTimes {
             prayerName = prayerNames[0];
             Calendar tomorrow = (Calendar) now.clone();
             tomorrow.add(Calendar.DAY_OF_MONTH, 1);
-            long[] tomTimes = getTimesForToday(context, tomorrow.get(Calendar.DAY_OF_MONTH));
+            long[] tomTimes = cachedTimes(context, tomorrow);
             if (tomTimes == null || tomTimes.length < 6) {
                 tomTimes = calculateFallback(context, tomorrow);
             }

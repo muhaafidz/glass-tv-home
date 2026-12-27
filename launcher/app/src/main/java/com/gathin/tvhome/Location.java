@@ -122,6 +122,57 @@ final class Location {
         {"ID_MDC", "Indonesia: Sulawesi Utara", "Manado", "Kota Manado, Minahasa, Bitung", "1.4748", "124.8421"},
     };
 
+    /**
+     * The prayer zone of each air-quality station (AppLocationManager), by JAKIM's district lists above.
+     * By id, never by name: "Balik Pulau" contains "bali".
+     */
+    private static final String[][] STATION_ZONES = {
+        {"WLY01_PJ", "CA17W"},
+        {"WLY01", "CA15W", "CA16W"},
+        {"WLY02", "CA53L"},
+        {"SGR01", "CA19B", "CA20B"},
+        {"SGR03", "CA21B", "CA22B"},
+        {"MLK01", "CA26M", "CA27M", "CA28M"},
+        {"NGS03", "CA23N", "CA24N", "CA25N"},   // Nilai is in Seremban district
+        {"JHR02", "CA30J", "CA32J"},
+        {"JHR03", "CA33J"},
+        {"JHR04", "CA31J", "CA66J"},
+        {"PNG01", "CA07P", "CA08P", "CA09P"},
+        {"PRK02", "CA12A"},
+        {"PRK05", "CA13A"},                     // Seri Manjung: with Lumut and Sitiawan
+        {"PRK06", "CA11A"},
+        {"KDH01", "CA04K"},
+        {"KDH02", "CA03K"},
+        {"KDH06", "CA05K"},
+        {"PLS01", "CA01R"},
+        {"PHG02", "CA38C"},
+        {"PHG03", "CA40C"},
+        {"TRG01", "CA44T"},
+        {"TRG04", "CA42T"},
+        {"KTN01", "CA46D"},
+        {"SBH01", "CA49S"},
+        {"SBH04", "CA50S"},
+        {"SBH07", "CA48S"},
+        {"SWK02", "CA55Q"},
+        {"SWK03", "CA58Q"},
+        {"SWK04", "CA59Q"},
+        {"SWK08", "CA54Q"},
+        {"SGP01", "SG01", "SG02", "SG03", "SG04"},
+        {"ID_JKT", "ID01"},
+        {"ID_SBY", "ID02"},
+        {"ID_BDG", "ID03"},
+        {"ID_MDN", "ID04"},
+        {"ID_DPS", "ID05"},
+        {"ID_BTH", "ID06"},
+        {"ID_JOG", "ID07"},
+        {"ID_UPG", "ID08"},
+    };
+
+    /** Mountain-top zones: right only on the summit, so never picked by distance. */
+    private static final List<String> SUMMITS = java.util.Arrays.asList("KDH07", "PRK07", "SBH06");
+    /** How far (in degrees, about 165 km) a place may be from a zone's main town and still use its times. */
+    private static final double NEAR = 1.5;
+
     private static List<Zone> all;
 
     private Location() {
@@ -152,6 +203,30 @@ final class Location {
         if (code == null) return null;
         for (Zone z : all()) if (z.code.equalsIgnoreCase(code)) return z;
         return null;
+    }
+
+    /**
+     * The prayer zone for a station, or for a place that is not one of our stations, the nearest zone.
+     * "" where no timetable covers it (Brunei, Thailand, Japan...): times are then worked out from the sun.
+     */
+    static String zoneFor(String stationId, double lat, double lon) {
+        for (String[] r : STATION_ZONES) {
+            for (int i = 1; i < r.length; i++) if (r[i].equalsIgnoreCase(stationId)) return r[0];
+        }
+        for (AppLocationManager.Station s : AppLocationManager.getPresetStations()) {
+            if (s.id.equalsIgnoreCase(stationId)) return "";
+        }
+        String best = "";
+        double least = NEAR * NEAR;
+        for (Zone z : all()) {
+            if (SUMMITS.contains(z.code)) continue;
+            double dLat = z.lat - lat, dLon = z.lon - lon, d = dLat * dLat + dLon * dLon;
+            if (d < least) {
+                least = d;
+                best = z.code;
+            }
+        }
+        return best;
     }
 
     /** The zone chosen on the TV, or null when none has been chosen there. */

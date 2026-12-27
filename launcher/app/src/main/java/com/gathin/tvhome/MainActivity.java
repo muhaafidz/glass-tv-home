@@ -531,6 +531,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             updateWifiLabel();
             updateWeatherAqi();
             WeatherAirQuality.syncIfDue(MainActivity.this, MainActivity.this::refreshWeather);
+            PrayerTimes.syncIfDue(MainActivity.this, MainActivity.this::updatePrayerTimes);   // a new month
             checkInactivity();
             handler.postDelayed(this, MINUTE_MS);
             paletteCheck(false);
@@ -1775,6 +1776,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         updateWifiLabel();
         updateWeatherAqi();
         WeatherAirQuality.syncIfDue(this, this::refreshWeather);
+        PrayerTimes.syncIfDue(this, this::updatePrayerTimes);
         updateInputsButton();
         updateSettingsBadge();
         handler.postDelayed(updateCheck, 1500);

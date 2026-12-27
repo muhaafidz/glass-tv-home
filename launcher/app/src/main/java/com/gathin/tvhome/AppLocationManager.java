@@ -276,17 +276,38 @@ public class AppLocationManager {
         // Trigger immediate sync for Weather & Prayer Times
         WeatherAirQuality.sync(context, null);
         PrayerTimes.sync(context, null);
+        Azan.reschedule(context);
     }
 
+    /** Everyday short names, and English ones that differ from the station list's. */
+    private static final String[][] SHORT_NAMES = {
+        {"kl", "CA16W"}, {"pj", "CA19B"}, {"jb", "CA30J"}, {"kk", "CA48S"}, {"kt", "CA44T"}, {"kb", "CA46D"},
+        {"penang", "CA08P"}, {"georgetown", "CA07P"}, {"george town", "CA07P"}, {"malacca", "CA28M"},
+    };
+
+    /**
+     * The station for what someone typed: its id, a short name, then whole words in the name, state or
+     * country, then the start of a word. Never the middle of one: "KK" is not Hokkaido.
+     */
     public static Station findStationByQuery(String query) {
-        if (query == null || query.trim().isEmpty()) return null;
-        String q = query.trim().toLowerCase(Locale.ROOT);
-        for (Station s : ALL_STATIONS) {
-            if (s.id.equalsIgnoreCase(q) || s.name.toLowerCase(Locale.ROOT).contains(q) || s.state.toLowerCase(Locale.ROOT).contains(q) || s.country.toLowerCase(Locale.ROOT).contains(q)) {
-                return s;
-            }
+        String q = words(query);
+        if (q.trim().isEmpty()) return null;
+        String id = q.trim();
+        for (String[] n : SHORT_NAMES) if (n[0].equals(id)) id = n[1];
+        for (Station s : ALL_STATIONS) if (s.id.equalsIgnoreCase(id)) return s;
+        for (Station s : ALL_STATIONS) if (words(s.name).equals(q)) return s;
+        for (String part : new String[]{q, q.substring(0, q.length() - 1)}) {
+            for (Station s : ALL_STATIONS) if (words(s.name).contains(part)) return s;
+            for (Station s : ALL_STATIONS) if (words(s.state).contains(part)) return s;
+            for (Station s : ALL_STATIONS) if (words(s.country).contains(part)) return s;
         }
         return null;
+    }
+
+    /** Lower case, words only, one space around each: " larkin johor bahru ". */
+    private static String words(String s) {
+        if (s == null) return " ";
+        return (" " + s.toLowerCase(Locale.ROOT) + " ").replaceAll("[^\\p{L}\\p{N}]+", " ");
     }
 
     public static Station findNearestStation(double lat, double lon) {
