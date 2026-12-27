@@ -5,7 +5,7 @@ final class PanelOptions {
     private PanelOptions() {}
 
     static boolean grid(String look) {
-        return !Tenang.LOOK_LAUTAN.equals(look);
+        return !Tenang.LOOK_LAUTAN.equals(look) && !Tenang.LOOK_PETAK.equals(look);
     }
 
     static boolean morning(String look, String palette) {

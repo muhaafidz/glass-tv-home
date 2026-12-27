@@ -37,13 +37,13 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v3
         with:
-          packages: platforms;android-34 build-tools;34.0.0
+          packages: platforms;android-34 platforms;android-36 build-tools;34.0.0
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests and release build
         working-directory: launcher
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          ./gradlew --no-daemon -Pstudio testReleaseUnitTest assembleRelease :studio:bundleRelease
       - name: The launcher stays small
         run: |
           size=$(stat -c %s launcher/app/build/outputs/apk/release/app-release.apk)
@@ -53,3 +53,6 @@ jobs:
         run: |
           unzip -p launcher/installer/build/outputs/apk/release/installer-release.apk assets/glass-tv-home.apk |
             cmp - launcher/app/build/outputs/apk/release/app-release.apk
+      - name: Verify Studio remains offline
+        working-directory: launcher
+        run: bash studio/verify.sh

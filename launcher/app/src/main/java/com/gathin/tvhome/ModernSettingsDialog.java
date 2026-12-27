@@ -707,12 +707,12 @@ public final class ModernSettingsDialog {
                             checked -> activity.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit()
                                     .putBoolean("never_light", checked).apply()));
                 }
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                if (PanelOptions.grid(look)) rightContent.addView(buildSwitchRow(activity, density, outfit,
                         copy(activity, "Focus layout", "Susun atur Fokus", "Tata letak Fokus"),
                         copy(activity, "Compact clock and cards", "Jam dan kad ringkas", "Jam dan kartu ringkas"),
                         FocusLayout.enabled(activity), checked -> FocusLayout.set(activity, checked)));
                 String background = PanelOptions.background(Backdrop.get(activity), activity.isAnimationsEnabled());
-                if (!sorot) {
+                if (Tenang.LOOK_TENANG.equals(look)) {
                     rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
                             copy(activity, "Background", "Latar", "Latar"),
                             Backdrop.describe(activity, background), Backdrop.label(activity, background),
@@ -733,7 +733,7 @@ public final class ModernSettingsDialog {
                                     copy(activity, "Slideshow interval", "Selang foto", "Interval foto"), null, activity::showWallpaperIntervalDialog));
                         }
                     }
-                } else {
+                } else if (sorot) {
                     rightContent.addView(buildInfoCard(activity, density, outfit, "Sorot",
                             copy(activity, "Background follows the selected app", "Latar mengikut aplikasi dipilih", "Latar mengikuti aplikasi terpilih")));
                 }
@@ -745,6 +745,9 @@ public final class ModernSettingsDialog {
                             activity.setAnimationsEnabled(!checked);
                             refresh.run();
                         }));
+                rightContent.addView(buildCardRow(activity, density, outfit,
+                        copy(activity, "Run setup again", "Ulang persediaan", "Ulang pengaturan"),
+                        null, () -> { dismissCurrent(); activity.showWelcome(); }));
             } else if (tab == TAB_HOME_SCREEN) {
                 if (PanelOptions.grid(look)) {
                     rightContent.addView(buildCardRowWithBadge(activity, density, outfit,

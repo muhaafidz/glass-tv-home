@@ -12,13 +12,16 @@ if (snapshots) {
 android {
     namespace 'com.gathin.tvhome'
     compileSdk 34
+    sourceSets.main.java.srcDir '../shared/java'
+    sourceSets.main.res.srcDir '../shared/res'
+    sourceSets.main.assets.srcDir '../shared/assets'
 
     defaultConfig {
         applicationId 'com.gathin.tvhome'
         minSdk 26
         targetSdk 34
-        versionCode 72
-        versionName '7.1.0-beta2'
+        versionCode 80
+        versionName '8.0.0-rc1'
     }
 
     buildTypes {

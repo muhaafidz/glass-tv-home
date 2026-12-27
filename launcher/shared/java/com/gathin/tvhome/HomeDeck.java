@@ -1,0 +1,294 @@
+package com.gathin.tvhome;
+
+import android.content.Context;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/** Six genuine focus targets. Only the visible page owns image views, even with hundreds of apps. */
+final class HomeDeck extends FrameLayout {
+    interface Host {
+        int count();
+        String label(int index);
+        Drawable art(int index);
+        void open(int index, View source);
+        void pin(int index);
+        void settings();
+        void tools();
+    }
+
+    private final DeckStyle style;
+    private final Host host;
+    private final boolean motion;
+    private final String lang;
+    private final FrameLayout[] cells = new FrameLayout[DeckNav.SIZE];
+    private final ImageView[] icons = new ImageView[DeckNav.SIZE];
+    private final TextView[] names = new TextView[DeckNav.SIZE];
+    private final Typeface regular, bold, light;
+    private final float u;
+    private final TextView clock, date, counter, status, info, brand;
+    private int selected, homeSlot;
+    private boolean library;
+    private boolean empty=true;
+
+    HomeDeck(Context ctx, DeckStyle style, String lang, boolean motion, Host host) {
+        super(ctx);
+        this.host=host;
+        this.style=style;
+        this.lang=lang;
+        this.motion=motion;
+        u=DeckStyle.unit(ctx);
+        regular=getResources().getFont(R.font.outfit_regular);
+        light=getResources().getFont(R.font.outfit_light);
+        bold=getResources().getFont(R.font.outfit_bold);
+        setClipChildren(false);
+        if (style.sea) setBackground(style.ocean(ctx));
+        else setBackgroundColor(style.background);
+        boolean sea=style.sea;
+        brand=label(this, "glass tv", 23,bold,style.text,52,34,302,40);
+        brand.setLetterSpacing(-.045f);
+        status=label(this,"",16,regular,style.text,422,34,486,40);
+        status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        status.setFocusable(true);
+        status.setOnClickListener(v -> host.tools());
+        status.setOnFocusChangeListener((v,f)-> {
+            status.setTextColor(f ? style.selected : style.text);
+            status.setBackground(DeckStyle.box(f ? (sea ? 0xffffffff : style.accent) :
+                    (sea ? 0xdc041544 : 0),px(20),0,0));
+        });
+        status.setOnKeyListener((v,k,e) -> {
+            if (k != KeyEvent.KEYCODE_DPAD_DOWN && k != KeyEvent.KEYCODE_DPAD_LEFT) return false;
+            if (e.getAction()==KeyEvent.ACTION_DOWN) focusCurrent();
+            return true;
+        });
+        clock=label(this,"",sea?69:62,sea?bold:light,style.text,sea?586:50,sea?353:156,sea?318:276,82);
+        clock.setLetterSpacing(-.046f);
+        if (sea) {
+            clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+            clock.getPaint().setTextSkewX(-.12f);
+            clock.setPadding(0,0,px(8),0);
+            clock.setShadowLayer(px(8),0,px(2),0x99001642);
+        }
+        date=label(this,"",16,regular,style.text,sea?607:54,sea?428:236,sea?296:255,28);
+        if (sea) date.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        counter=label(this,"",14,bold,style.accent,54,472,375,35);
+        info=label(this,"",16,regular,style.text,430,472,476,35);
+        info.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        if (!sea) {
+            View line=new View(ctx);
+            line.setBackgroundColor((style.text & 0xffffff)|0x30000000);
+            addView(line,rect(53,458,854,1));
+        }
+        for (int i=0;i<cells.length;i++) {
+            final int slot=i;
+            FrameLayout cell=cells[i]=new FrameLayout(ctx);
+            cell.setFocusable(true);
+            cell.setClickable(true);
+            cell.setClipChildren(false);
+            if (sea) {
+                cell.setRotation(-4.5f);
+                addView(cell,rect(66-i*4,104+56*i,366,56));
+            } else addView(cell,rect(333+(i%3)*196,119+(i/3)*161,180,145));
+            ImageView art=icons[i]=new ImageView(ctx);
+            art.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            cell.addView(art,sea?rect(21,10,41,36):rect(20,17,74,60));
+            TextView name=names[i]=label(cell,"",sea?29:19,bold,style.text,
+                    sea?73:19,sea?0:88,sea?270:142,sea?56:41);
+            name.setLetterSpacing(sea?-.035f:-.012f);
+            if (sea) name.getPaint().setTextSkewX(-.16f);
+            name.setAutoSizeTextTypeUniformWithConfiguration(px(sea?17:14),px(sea?30:20),1,TypedValue.COMPLEX_UNIT_PX);
+            cell.setOnClickListener(v->activate(slot));
+            cell.setOnLongClickListener(v->{
+                int app=appIndex(slot);
+                if (app<0) return false;
+                host.pin(app);
+                return true;
+            });
+            cell.setOnFocusChangeListener((v,f)->{
+                if (f) {
+                    selected=pageStart()+slot;
+                    updateCounter();
+                }
+                paint(slot,f);
+            });
+            cell.setOnKeyListener((v,key,event)->move(key,event));
+        }
+        bind();
+        update(new Date(),"","");
+    }
+
+    private int px(float n) { return Math.round(n*u); }
+
+    private LayoutParams rect(int x,int y,int w,int h) {
+        LayoutParams lp=new LayoutParams(px(w),px(h),Gravity.TOP|Gravity.LEFT);
+        lp.leftMargin=px(x);
+        lp.topMargin=px(y);
+        return lp;
+    }
+
+    private TextView label(FrameLayout parent,String text,int size,Typeface face,int color,int x,int y,int w,int h) {
+        TextView t=new TextView(getContext());
+        t.setText(text);
+        t.setTypeface(face);
+        t.setTextColor(color);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(size));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setSingleLine();
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        parent.addView(t,rect(x,y,w,h));
+        return t;
+    }
+
+    private String tr(String en,String ms,String id) { return DeckStyle.tr(lang,en,ms,id); }
+
+    void update(Date now,String weather,String next) {
+        Locale locale=Locale.forLanguageTag(lang);
+        boolean full=android.text.format.DateFormat.is24HourFormat(getContext());
+        clock.setText(new SimpleDateFormat(full?"HH:mm":"h:mm",locale).format(now));
+        date.setText(new SimpleDateFormat(full?"EEE, d MMMM":"a   ·   EEE, d MMMM",locale).format(now));
+        String more=tr("Quick menu","Menu pantas","Menu cepat");
+        status.setText((weather.isEmpty()?"":weather+"    /    ")+more+"   ›   ");
+        if (!status.hasFocus() && style.sea) status.setBackground(DeckStyle.box(0xd9041544,px(20),0,0));
+        info.setText(next);
+    }
+
+    private int pageStart() { return selected/DeckNav.SIZE*DeckNav.SIZE; }
+    private int appIndex(int slot) {
+        int app=pageStart()+slot;
+        return (library || slot<4) && app<host.count() ? app : -1;
+    }
+
+    void bind() {
+        if (empty && host.count()>0) selected=0;
+        empty=host.count()==0;
+        if (library && empty) library=false;
+        selected=Math.max(0,Math.min(selected,(library?host.count():6)-1));
+        brand.setText(library?tr("All apps","Semua aplikasi","Semua aplikasi"):"glass tv");
+        for(int i=0;i<cells.length;i++){
+            int app=appIndex(i);
+            boolean show=app>=0 || (!library && i>=4);
+            cells[i].setVisibility(show?VISIBLE:INVISIBLE);
+            if (!show) continue;
+            String text=app>=0?host.label(app):i==4?tr("All apps","Semua aplikasi","Semua aplikasi"):
+                    tr("Settings","Tetapan","Pengaturan");
+            names[i].setText(style.sea?text.toUpperCase(Locale.forLanguageTag(lang)):text);
+            cells[i].setContentDescription(text);
+            Drawable icon=app>=0?host.art(app):getContext().getDrawable(i==4?R.drawable.glass_library:R.drawable.glass_controls);
+            if (icon!=null && icon.getConstantState()!=null) icon=icon.getConstantState().newDrawable(getResources());
+            icons[i].setImageDrawable(icon);
+            paint(i,cells[i].hasFocus());
+        }
+        updateCounter();
+    }
+
+    private void paint(int slot,boolean focused) {
+        FrameLayout cell=cells[slot];
+        int foreground=focused?style.selected:style.text;
+        names[slot].setTextColor(foreground);
+        if (appIndex(slot)<0) icons[slot].setColorFilter(foreground);
+        else icons[slot].clearColorFilter();
+        if (style.sea) {
+            cell.setBackground(focused?new Blade():null);
+        } else {
+            cell.setBackground(DeckStyle.box(focused?style.accent:style.tile,px(16),
+                    focused?px(3):0,style.text));
+        }
+        cell.animate().cancel();
+        float lift=style.sea&&focused?px(13):0;
+        float scale=!style.sea&&focused?1.035f:1f;
+        if (motion && cell.isLaidOut()) cell.animate().translationX(lift).scaleX(scale).scaleY(scale).setDuration(130).start();
+        else {cell.setTranslationX(lift);cell.setScaleX(scale);cell.setScaleY(scale);}
+    }
+
+    private void updateCounter() {
+        String hint=library?tr("Hold OK to pin","Tahan OK untuk semat","Tahan OK untuk pin"):
+                tr("Menu for shortcuts","Menu untuk pintasan","Menu untuk pintasan");
+        counter.setText(String.format(Locale.ROOT,"%02d  /  %02d     ·     %s",selected+1,library?host.count():6,hint));
+    }
+
+    private void activate(int slot) {
+        int app=appIndex(slot);
+        if (app>=0) host.open(app,cells[slot]);
+        else if (slot==4 && host.count()>0) {
+            homeSlot=4;
+            library=true;
+            selected=0;
+            bind();
+            focusCurrent();
+        } else if (slot==5) host.settings();
+        else android.widget.Toast.makeText(getContext(),tr("No TV apps installed","Tiada aplikasi TV","Belum ada aplikasi TV"),android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean move(int key,KeyEvent event) {
+        int dx=key==KeyEvent.KEYCODE_DPAD_LEFT?-1:key==KeyEvent.KEYCODE_DPAD_RIGHT?1:0;
+        int dy=key==KeyEvent.KEYCODE_DPAD_UP?-1:key==KeyEvent.KEYCODE_DPAD_DOWN?1:0;
+        if (dx==0 && dy==0) return false;
+        if (event.getAction()!=KeyEvent.ACTION_DOWN) return true;
+        int cols=style.sea?1:3;
+        if (style.sea && dx!=0) {
+            if (event.getRepeatCount()==0) host.tools();
+            return true;
+        }
+        if (dy<0 && selected<cols) { status.requestFocus(); return true; }
+        int next=library ? DeckNav.step(selected,cols,host.count(),dx,dy)
+                : DeckNav.home(selected,cols,host.count(),dx,dy);
+        if (next<0) {status.requestFocus();return true;}
+        if (next!=selected) {
+            int before=pageStart();
+            selected=next;
+            if (before!=pageStart()) bind();
+            focusCurrent();
+        }
+        return true;
+    }
+
+    void focusCurrent() {
+        if (!library && selected>=host.count() && selected<4) selected=host.count()==0?5:4;
+        if (!cells[selected%6].requestFocus() && isAttachedToWindow()) cells[5].requestFocus();
+        if (!isAttachedToWindow()) paint(selected%6,true);
+        updateCounter();
+    }
+
+    boolean back() {
+        if (!library && !status.hasFocus()) return false;
+        if (library) {library=false;selected=homeSlot;bind();}
+        focusCurrent();
+        return true;
+    }
+
+    void first() {
+        library=false;
+        selected=0;
+        bind();
+        focusCurrent();
+    }
+
+    private static final class Blade extends android.graphics.drawable.Drawable {
+        final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        final android.graphics.Path path=new android.graphics.Path();
+        @Override protected void onBoundsChange(android.graphics.Rect bounds) {
+            float w=bounds.width(), h=bounds.height();
+            path.reset();
+            path.moveTo(.045f*w,.09f*h);path.lineTo(w,0);path.lineTo(.92f*w,.94f*h);path.lineTo(.015f*w,h);path.close();
+        }
+        @Override public void draw(android.graphics.Canvas c) {
+            paint.setColor(0xffff4567);
+            c.save();c.translate(-getBounds().width()*.032f,0);c.drawPath(path,paint);c.restore();
+            paint.setColor(0xfff8fdff);c.drawPath(path,paint);
+        }
+        @Override public void setAlpha(int alpha) {paint.setAlpha(alpha);}
+        @Override public void setColorFilter(android.graphics.ColorFilter f) {paint.setColorFilter(f);}
+        @Override public int getOpacity() {return android.graphics.PixelFormat.TRANSLUCENT;}
+    }
+}

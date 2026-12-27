@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+
+def fonts = tasks.register('prepareFonts', Sync) {
+    from('../app/src/main/res/font') {
+        include 'outfit_regular.ttf', 'outfit_light.ttf', 'outfit_bold.ttf'
+        into 'font'
+    }
+    into layout.buildDirectory.dir('generated/studioRes')
+}
+
+android {
+    namespace 'com.gathin.tvhome'
+    compileSdk 36
+    sourceSets.main.java.srcDir '../shared/java'
+    sourceSets.main.res.srcDirs += ['../shared/res', "$buildDir/generated/studioRes"]
+    sourceSets.main.assets.srcDir '../shared/assets'
+    defaultConfig {
+        applicationId 'com.gathin.tvhome.studio'
+        minSdk 26
+        targetSdk 36
+        versionCode 80
+        versionName '8.0.0-rc1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+preBuild.dependsOn fonts

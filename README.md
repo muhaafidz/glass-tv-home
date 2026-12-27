@@ -1,4 +1,6 @@
-# Glass TV — Tenang
+# Glass TV
+
+**Glass TV 8.0 release candidate for Android TV** · [Lautan, Petak, first-time setup and Studio](docs/GLASS-TV-8.md). Build from source for private tests. The installation instructions below still use the public release.
 
 **Make your Android TV or Google TV fast and ad-free again, then come home to a calm screen: Tenang sets the
 clock, weather, daily ayah and prayer times over a softly drifting canvas whose colours follow the day —

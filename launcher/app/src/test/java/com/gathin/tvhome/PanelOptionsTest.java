@@ -6,6 +6,7 @@ import static org.junit.Assert.*;
 public class PanelOptionsTest {
     @Test public void columnsOnlyApplyToGridLayouts() {
         assertFalse(PanelOptions.grid("lautan"));
+        assertFalse(PanelOptions.grid("petak"));
         assertTrue(PanelOptions.grid("tenang"));
         assertTrue(PanelOptions.grid("sorot"));
     }

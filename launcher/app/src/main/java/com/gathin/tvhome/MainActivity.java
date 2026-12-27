@@ -239,6 +239,99 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean initialReducedMotion;
     /** The Tenang palette this activity was created with; a different one means recreate (see paletteCheck). */
     private String appliedPalette;
+    private HomeDeck deck;
+    private boolean useDeck;
+    private android.app.Dialog welcome;
+
+    private boolean settingUp() { return welcome != null && welcome.isShowing(); }
+
+    void showWelcome() {
+        if (settingUp()) return;
+        android.content.SharedPreferences launch = getSharedPreferences("launch", MODE_PRIVATE);
+        welcome = Welcome.show(this, false, AppLanguage.getLanguage(this),
+                launch.getBoolean("setup_v8",false) ? Tenang.look(this) : "lautan", reducedMotion,
+                (lang, look, reduce, town) -> {
+                    AppLanguage.setLanguage(this, lang);
+                    WeeklyAyah.clearCache(this);
+                    HomeWeather.forget(this);
+                    WeeklyAyah.setEnglish(this, "en".equals(lang));
+                    Tenang.setLook(this, look);
+                    DevicePerformance.setOptimizationOverride(this, reduce);
+                    getSharedPreferences("theme_prefs", MODE_PRIVATE).edit().putBoolean("reduced_motion", reduce).apply();
+                    launch.edit().putBoolean("setup_v8",true).putBoolean("setup_town",town).apply();
+                    recreate();
+                }, () -> launch.edit().putBoolean("setup_v8",true).apply());
+    }
+
+    private void installDeck() {
+        mainContent.setVisibility(View.GONE);
+        if (islamicShelf != null) islamicShelf.setVisibility(View.GONE);
+        heroShelf.setVisibility(View.GONE);
+        String look = Tenang.look(this);
+        deck = new HomeDeck(this, new DeckStyle("lautan".equals(look), Tenang.paletteOf(this, look)),
+                AppLanguage.getLanguage(this), !reducedMotion, new HomeDeck.Host() {
+            public int count() { return adapter.lastMovable()+1; }
+            public String label(int i) { return adapter.nameAt(i); }
+            public android.graphics.drawable.Drawable art(int i) {
+                return adapter.iconAt(i) != null ? adapter.iconAt(i) : adapter.bannerAt(i);
+            }
+            public void open(int i, View source) { adapter.launchAt(i, source); }
+            public void pin(int i) {
+                if (i==0 || adapter.move(i,0)) {
+                    deck.first();
+                    Toast.makeText(MainActivity.this, DeckStyle.tr(AppLanguage.getLanguage(MainActivity.this),
+                            "Pinned", "Disemat", "Disematkan")+" · "+adapter.nameAt(0),Toast.LENGTH_SHORT).show();
+                }
+            }
+            public void settings() { showSettingsPopup(); }
+            public void tools() { deckTools(); }
+        });
+        root.addView(deck, new FrameLayout.LayoutParams(-1,-1));
+        deck.post(deck::focusCurrent);
+        updateDeckStatus();
+    }
+
+    private void deckTools() {
+        String l = AppLanguage.getLanguage(this);
+        List<String> actions = new ArrayList<>(Arrays.asList(
+            DeckStyle.tr(l,"Settings","Tetapan","Pengaturan"),
+            DeckStyle.tr(l,"Inputs","Input","Input"),
+            DeckStyle.tr(l,"Prayer times","Waktu solat","Waktu salat"),
+            DeckStyle.tr(l,"Weather","Cuaca","Cuaca"),
+            DeckStyle.tr(l,"Profiles","Profil","Profil")));
+        if (isIslamicShelfEnabled() && WeeklyAyah.shown(this))
+            actions.add(DeckStyle.tr(l,"Daily reading","Bacaan harian","Bacaan harian"));
+        DeckMenu.show(this, "Glass TV", actions.toArray(new String[0]), -1, i->{
+                switch(i) {
+                    case 0: showSettingsPopup(); break;
+                    case 1: showInputs(); break;
+                    case 2: showPrayerPopup(); break;
+                    case 3: startActivity(new Intent(this, WeatherActivity.class)); break;
+                    case 4: showCandyBoxPopup(); break;
+                    case 5: showIslamicDetailDialog(); break;
+                }
+            });
+    }
+
+    private void updateDeckStatus() {
+        HomeWeather.Line line = isWeatherWidgetEnabled() ? HomeWeather.last(this) : null;
+        String next = "";
+        long[] times = isIslamicShelfEnabled() ? PrayerTimes.todayTimes(this) : null;
+        if (times != null && times.length >= 6) {
+            long[] w = HomeText.window(times,System.currentTimeMillis());
+            next = AppLanguage.getPrayerNames(this)[(int)w[1]] + "    " +
+                    android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(w[3]));
+        }
+        String weather = line == null || line.weather == null ? "" : line.weather;
+        if (line != null && line.api != null && !line.api.isEmpty()) weather += "  ·  " + line.api;
+        if (isWeatherWarningEnabled()) {
+            WeatherAirQuality.WeatherAlert alert = WeatherAirQuality.getLastAlert(this);
+            long dismissed = getSharedPreferences("theme_prefs", MODE_PRIVATE).getLong("weather_warning_dismissed_ts",0);
+            if (alert != null && alert.active && !alert.title.isEmpty() && (alert.timestamp==0 || alert.timestamp>dismissed))
+                weather = "⚠  " + alert.title;
+        }
+        deck.update(new java.util.Date(), weather, next);
+    }
     private boolean focusLayout;
     private boolean paletteSwitching;
     /** Set just before a palette recreate, so the new Home fades in instead of popping. */
@@ -487,6 +580,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         appliedPalette = Tenang.apply(this);
+        useDeck = !PanelOptions.grid(Tenang.look(this));
         focusLayout = FocusLayout.enabled(this);
         arrangement = Arrangement.current();
         sInstance = new java.lang.ref.WeakReference<>(this);
@@ -518,6 +612,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // in big apps; starting again then is a return to Home, not a first launch.
         long bootAt = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime();
         android.content.SharedPreferences launch = getSharedPreferences("launch", MODE_PRIVATE);
+        if (!launch.contains("setup_v8")) launch.edit().putBoolean("setup_v8",!launch.getAll().isEmpty()).apply();
         if (Math.abs(launch.getLong("boot_at", 0) - bootAt) < 60_000) tilesAnimatedOnce = true;
         else launch.edit().putLong("boot_at", bootAt).apply();
         ensureSystemScreensaverAndSleepSettings();
@@ -543,14 +638,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         placesMode = false;
         backdropChoice = Backdrop.get(this);
         List<File> photos = Collections.emptyList();
-        if (Backdrop.PHOTOS.equals(backdropChoice) && !arrangement.appSpotlight()) {
+        if (!useDeck && Backdrop.PHOTOS.equals(backdropChoice) && !arrangement.appSpotlight()) {
             photos = Backdrop.photos(this);
             if (photos.isEmpty() && !cfg.wallpapers.isEmpty()) photos = cfg.wallpapers;   // a pushed theme's pictures
             if (photos.isEmpty() && cfg.wallpaper != null) photos = Collections.singletonList(cfg.wallpaper);
         }
         wallpapers = photos;
         if (!wallpapers.isEmpty()) showNextWallpaper(false);
-        else showAmbient(true);
+        else if (!useDeck) showAmbient(true);
         if (!isWallpaperDescEnabled() && heroShelf != null) {
             heroShelf.setVisibility(View.GONE);
             heroShelf.setAlpha(0f);
@@ -563,7 +658,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         View homeRoot = findViewById(R.id.root);
         LookType.apply(homeRoot);
-        if (arrangement.sideList()) {
+        if (!useDeck && arrangement.sideList()) {
             setUpLautanMenu();
             setUpLautanList();
         }
@@ -852,7 +947,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // The top-right buttons line up with the dock, which is only known once the tiles are laid out.
         grid.getViewTreeObserver().addOnGlobalLayoutListener(this::alignTopButtons);
         setUpGlider();
-        holdFirstFrame();
+        if (!useDeck) holdFirstFrame();
         for (int i = 0; i < grid.getItemDecorationCount(); i++) {
             if (grid.getItemDecorationAt(i) instanceof DockDecoration) {
                 ((DockDecoration) grid.getItemDecorationAt(i)).setGlider(glider);
@@ -1088,6 +1183,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (!onTile && (newF == null || !(isTopPill(newF) || inMenu(newF)))) glider.hide();
         });
 
+        if (useDeck) installDeck();
         packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
         packageFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
         packageFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
@@ -1104,6 +1200,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     .build(), vpnCallback);
         }
 
+        if (!launch.getBoolean("setup_v8", false)) { showWelcome(); return; }
+        if (launch.getBoolean("setup_town", false)) {
+            launch.edit().remove("setup_town").apply();
+            startActivity(new Intent(this, LocationActivity.class));
+        }
         if (getIntent() != null && getIntent().getBooleanExtra("open_settings", false)) {
             handler.postDelayed(() -> {
                 if (screensaverActive) dismissScreensaver();
@@ -1269,7 +1370,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean onlineRefreshRunning;
 
     /** Clears the TV's app caches when due, once Home has sat idle on screen for a while. */
-    private final Runnable updateCheck = () -> AppUpdateManager.checkAutoUpdateIfDue(this);
+    private final Runnable updateCheck = () -> { if (!settingUp()) AppUpdateManager.checkAutoUpdateIfDue(this); };
     private final Runnable cacheClean = () -> {
         if (hasWindowFocus() && config != null) CacheCleaner.maybeRun(this, config.cacheCleanDays);
     };
@@ -1648,6 +1749,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final List<Cards.Card> none = Collections.emptyList();
         cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps, Cards.load(Cards.storeFile(this))), none) : none;
         boolean rebuilt = adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none));
+        if (rebuilt && deck != null) deck.bind();
         if (rebuilt && lautanList != null) lautanList.rebuild(adapter, lautanShortcuts());
         lastFocusedKey = returnKey;
         lastFocused = returnSlot;
@@ -1663,7 +1765,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final int returnSlot = lastFocused;
         grid.post(() -> {
             int pos = adapter.positionOf(returnKey);
-            focusTile(pos >= 0 ? pos : returnSlot);
+            if (deck != null) deck.focusCurrent(); else focusTile(pos >= 0 ? pos : returnSlot);
             tilesReady = true;
             resuming = false;
             View now = getCurrentFocus();
@@ -1705,6 +1807,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && deck != null) updateDeckStatus();
         if (hasFocus) showCardPrompt();
         // The canvas drifts only while Home itself has focus: a dialog, menu or app over it pauses it.
         if (hasFocus) paletteCheck(false);   // e.g. the theme was changed in Settings, now closed
@@ -1725,6 +1828,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
+        if (settingUp()) welcome.dismiss();
         super.onDestroy();
         if (warningChip != null) warningChip.pause();
         if (prayerUi != null) prayerUi.pause();
@@ -1775,6 +1879,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
 
+        if (deck != null) { if (!deck.back()) deck.first(); return; }
         if (doubleBackPending) {
             if (singleBackRunnable != null) {
                 handler.removeCallbacks(singleBackRunnable);
@@ -2548,6 +2653,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             return true;
         }
+        if (deck != null && openMenu == null && event.getKeyCode()==KeyEvent.KEYCODE_MENU) {
+            if (event.getAction()==KeyEvent.ACTION_UP) deckTools();
+            return true;
+        }
         if (lautanMenu != null && !screensaverActive) {
             int k = event.getKeyCode();
             if (lautanMenu.isOpen() && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE)) {
@@ -2714,6 +2823,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     };
 
     private void focusTile(int position) {
+        if (deck != null) { deck.first(); return; }
         if (lautanList != null) {   // Lautan: the list stands in for the grid
             lautanList.focus(position);
             return;
@@ -2782,6 +2892,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void showHomeWeather(HomeWeather.Line line) {
+        if (deck != null) { updateDeckStatus(); return; }
         if (weatherAirQualityView == null || !isWeatherWidgetEnabled()) return;
         if (line == null) {
             statusChips.setPlain(WeatherAirQuality.getFormatted(this));
@@ -3037,12 +3148,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public void setIslamicShelfEnabled(boolean enabled) {
         getSharedPreferences("theme_prefs", MODE_PRIVATE).edit().putBoolean("islamic_shelf_enabled", enabled).apply();
         if (islamicShelf != null) {
-            islamicShelf.setVisibility(enabled ? View.VISIBLE : View.GONE);
+            islamicShelf.setVisibility(deck == null && enabled ? View.VISIBLE : View.GONE);
             updateIslamicShelf();
         }
     }
 
     void updateIslamicShelf() {
+        if (deck != null) updateDeckStatus();
         if (islamicShelf == null) return;
         if (arrangement.prayerStrip()) {
             findViewById(R.id.prayerStrip).setVisibility(isIslamicShelfEnabled() ? View.VISIBLE : View.GONE);
@@ -3069,6 +3181,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             ayahBlock.setVisibility(View.GONE);
         }
 
+        if (deck != null) return;
         Location.Zone currentZone = Location.chosen(this);
         String zoneTitle = (currentZone != null && currentZone.town != null) ? currentZone.town : PrayerTimes.getShortZoneName(this);
         if (prayerUi == null) return;
@@ -3747,6 +3860,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             updateIslamicShelf();
             updateDateAndPeriod();
             Toast.makeText(MainActivity.this, AppLanguage.strLanguageChangedToast(MainActivity.this, chosenLang), Toast.LENGTH_SHORT).show();
+            if (deck != null) recreate();
         });
         builder.setNegativeButton(AppLanguage.strClose(this), (dialog, which) -> dialog.dismiss());
         AlertDialog dialog = builder.create();
@@ -5604,6 +5718,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void checkInactivity() {
+        if (settingUp()) return;
         if (!hasWindowFocus() || isFinishing() || isDestroyed()) return;
         long idleMs = android.os.SystemClock.elapsedRealtime() - lastUserInteraction;
         if (idleMs >= TV_SLEEP_TIMEOUT_MS) {
@@ -5995,6 +6110,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } else {
             lp.topMargin = menuAt[1] - menuGliderAt[1] + anchor.getHeight() + gap;
         }
+        if (deck != null) { lp.leftMargin = (root.getWidth()-width)/2; lp.topMargin = 0; lp.gravity=Gravity.CENTER_VERTICAL; }
         root.addView(panel, lp);
         openMenu = panel;
         menuAnchor = anchor;
@@ -6099,7 +6215,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (panel == null) return;
         SoundEffects.playNav();
         openMenu = null;
-        if (toAnchor && menuAnchor != null) menuAnchor.requestFocus();
+        if (toAnchor && deck!=null) deck.focusCurrent();
+        else if (toAnchor && menuAnchor != null) menuAnchor.requestFocus();
         menuAnchor = null;
         panel.animate().alpha(0f).setDuration(reducedMotion ? 80 : 150).withEndAction(() -> {
             glider.removeCompanion(panel);
@@ -6181,6 +6298,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * the next one follows as soon as this one is answered. Nothing is shown until the owner says Show.
      */
     private void showCardPrompt() {
+        if (settingUp()) return;
         if (!moduleCards || !tilesReady || promptsPaused || cardPrompt != null || !hasWindowFocus() || isFinishing()) return;
         if (cards.isEmpty() || !CardFeature.working()) return;
         CardFeature.run(() -> {

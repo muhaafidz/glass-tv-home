@@ -23,3 +23,4 @@ crop_*.jpg
 *_crop.png
 test_*.png
 restore_my_box.sh
+launcher/studio/build/
