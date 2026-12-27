@@ -64,8 +64,10 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         final String label;
         final ComponentName component;
         final String pkg;
-        final Drawable banner;
-        final Drawable icon;
+        Drawable banner, icon;
+        ResolveInfo source;
+        String token;
+        boolean bannerArt,loading;
         /** Sorot's backdrop colours {main, second}, made on first focus. */
         int[] spot;
         /** Text under the tile when it is focused in the grid: the label, plus the caption for a card. */
@@ -185,7 +187,27 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
      *
      * @return whether the tiles were rebuilt
      */
-    boolean reload(List<Cards.Card> cards) {
+    private final Map<String,Integer> positions=new HashMap<>();
+    private final ArtworkCache artwork=new ArtworkCache();
+    private final java.util.concurrent.ExecutorService decoder=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Map<String,String> labelCache=new HashMap<>(); // catalog worker only
+    void close(){decoder.shutdownNow();artwork.evictAll();}
+    void trim(){artwork.evictAll();}
+    static final class Catalog{
+        final List<ResolveInfo> found;
+        final Set<String> components=new HashSet<>();
+        final Map<String,String> labels;
+        final boolean settings;
+        Catalog(List<ResolveInfo> found,Map<String,String> labels,boolean settings){
+            this.found=found;
+            this.labels=labels;
+            this.settings=settings;
+            for(ResolveInfo ri:found)if(ri.activityInfo!=null)
+                components.add(new ComponentName(ri.activityInfo.packageName,ri.activityInfo.name).flattenToShortString());
+        }
+    }
+    Catalog discover() {
         PackageManager pm = ctx.getPackageManager();
         Intent probe = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
         List<ResolveInfo> found = new ArrayList<>(pm.queryIntentActivities(probe, 0));
@@ -202,6 +224,24 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                 listed.add(pkg);
             }
         }
+        Map<String,String> labels=new HashMap<>();
+        for(ResolveInfo ri:found){
+            if(ri.activityInfo==null)continue;
+            String pkg=ri.activityInfo.packageName;
+            String token=new ComponentName(pkg,ri.activityInfo.name).flattenToShortString()+"@"+ri.activityInfo.applicationInfo.sourceDir;
+            String label=labelCache.get(token);
+            if(label==null)try{
+                label=Cards.cleanLabel(String.valueOf(ri.loadLabel(pm)),pkg);
+            }catch(RuntimeException missing){label=pkg;}
+            labels.put(token,label);
+        }
+        labelCache.clear();
+        labelCache.putAll(labels);
+        return new Catalog(found,labels,showHomeSettings && pm.resolveActivity(new Intent(Settings.ACTION_HOME_SETTINGS),0)!=null);
+    }
+
+    boolean reload(List<Cards.Card> cards,Catalog catalog){
+        List<ResolveInfo> found=catalog.found;
         // The install path moves when an app is updated, so it stands in for the version: an update
         // that brought a new banner still gets a rebuild.
         List<String> parts = new ArrayList<>();
@@ -226,6 +266,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             parts.add(shelf.order.toString());
             parts.add(shelf.hidden.toString());
         }
+        parts.add(String.valueOf(catalog.settings));
         parts.add(String.valueOf(dockSize));
         if (parts.equals(builtFrom) && !items.isEmpty()) return false;
         Map<String, Cards.Card> cardByPkg = new HashMap<>();
@@ -246,18 +287,12 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                 apps.put(key, built);
                 continue;
             }
-            Drawable banner = loadBanner(pm, ri);
-            // The icon only shows on a tile without a banner.
-            Drawable icon = banner == null ? ri.loadIcon(pm) : null;
-            if (card != null) {
-                fresh.add(new Entry(Entry.CARD, card.label, component, banner, icon, card.caption, card.accent));
-            } else {
-                // Same cleaner as the card prompt: an app label with a bidi override or line separator must not
-                // redraw the tile name as something else (#117).
-                Entry entry = new Entry(Cards.cleanLabel(String.valueOf(ri.loadLabel(pm)), pkg), component, banner, icon);
-                fresh.add(entry);
-                apps.put(key, entry);
-            }
+            Entry entry=card==null?new Entry(catalog.labels.get(key),component,null,null)
+                    :new Entry(Entry.CARD,card.label,component,null,null,card.caption,card.accent);
+            entry.source=ri;
+            entry.token=key;
+            fresh.add(entry);
+            if(card==null)apps.put(key,entry);
         }
         builtApps = apps;
         Map<String, Integer> place = new HashMap<>();
@@ -283,14 +318,14 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         });
         if(shelf!=null) shelf.apply(fresh,e->e.component.flattenToShortString());
         // Optional "Default home" tile (config.xml), only when this TV actually has a home-screen picker.
-        if (showHomeSettings
-                && pm.resolveActivity(new Intent(Settings.ACTION_HOME_SETTINGS), 0) != null) {
+        if (catalog.settings) {
             fresh.add(new Entry(Entry.HOME_SETTINGS, ctx.getString(R.string.home_settings),
                     new ComponentName(ctx, HomeSettingsActivity.class), null,
                     ctx.getDrawable(R.drawable.ic_home_settings), null, 0));
         }
         items.clear();
         items.addAll(fresh);
+        indexItems();
         builtFrom = parts;
         notifyDataSetChanged();
         return true;
@@ -337,7 +372,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         h.reducedMotion = this.reducedMotion;
         Entry e = items.get(position);
         h.name.setText(e.name);
-        boolean pinned=shelf!=null && shelf.pins.contains(keyAt(position));
+        boolean pinned=shelf!=null && shelf.pinned(keyAt(position));
         h.card.findViewById(R.id.favouriteMark).setVisibility(pinned && (features==null||!features.minimal())?View.VISIBLE:View.GONE);
         h.card.setContentDescription((pinned?"★ ":"")+e.name);
         h.name.setVisibility(position < dockSize ? View.INVISIBLE : View.VISIBLE);   // the dock has no labels
@@ -348,15 +383,16 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         int mode=features!=null && position<=lastMovable()?features.icon(keyAt(position)):0;
         LetterIcon.style(h.banner,mode);
         LetterIcon.style(h.icon,mode);
-        if (mode!=FeatureRules.LETTER && e.banner != null) {
-            h.banner.setImageDrawable(e.banner);
+        Drawable art=mode==FeatureRules.LETTER?new LetterIcon(e.name,Design.ACCENT):art(e);
+        if (mode!=FeatureRules.LETTER && e.bannerArt && art!=null) {
+            h.banner.setImageDrawable(art);
             h.banner.setVisibility(View.VISIBLE);
             h.icon.setVisibility(View.GONE);
             h.label.setVisibility(View.GONE);
         } else {
             h.banner.setImageDrawable(null);
             h.banner.setVisibility(View.GONE);
-            h.icon.setImageDrawable(mode==FeatureRules.LETTER?new LetterIcon(e.name,Design.ACCENT):e.icon);
+            h.icon.setImageDrawable(art);
             h.icon.setVisibility(View.VISIBLE);
             h.label.setText(e.label);
             h.label.setVisibility(View.VISIBLE);
@@ -413,6 +449,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         if (from == to || !canMove(from) || to < 0 || to > lastMovable()) return false;
         Entry e = items.remove(from);
         items.add(to, e);
+        indexItems();
         notifyItemMoved(from, to);
         // A tile crossing into or out of the dock shows or hides its name.
         int lo = Math.min(from, to), hi = Math.max(from, to);
@@ -433,7 +470,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             return;
         }
         if (ChildModeManager.isAppLocked(ctx, e.pkg)) {
-            ChildModeManager.promptPin(ctx, "Aplikasi Dikunci", "Masukkan PIN 4-digit untuk membuka " + e.label, new ChildModeManager.PinCallback() {
+            ChildModeManager.promptPin(ctx, e.label, null, new ChildModeManager.PinCallback() {
                 @Override
                 public void onSuccess() {
                     performLaunch(e, from);
@@ -477,11 +514,46 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
 
     /** Position of the app with this key, or -1 when it is gone. */
     int positionOf(String key) {
-        if (key == null) return -1;
-        for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).component.flattenToShortString().equals(key)) return i;
-        }
-        return -1;
+        return key==null?-1:positions.getOrDefault(key,-1);
+    }
+    private void indexItems(){
+        positions.clear();
+        for(int i=0;i<items.size();i++)positions.put(keyAt(i),i);
+    }
+
+    private Drawable art(Entry e){
+        if(e.source==null)return e.icon;
+        Drawable cached=artwork.get(e.token);
+        if(cached!=null || e.loading || decoder.isShutdown())return cached;
+        e.loading=true;
+        decoder.execute(()->{
+            PackageManager pm=ctx.getPackageManager();
+            Drawable raw;
+            boolean banner;
+            try{
+                raw=loadBanner(pm,e.source);
+                banner=raw!=null;
+                if(!banner)raw=e.source.loadIcon(pm);
+            }catch(RuntimeException unavailable){
+                raw=pm.getDefaultActivityIcon();
+                banner=false;
+            }
+            final boolean wide=banner;
+            Drawable image=ArtworkCache.fit(raw,ctx.getResources(),wide?420:192);
+            main.post(()->{
+                e.loading=false;
+                if(decoder.isShutdown() || image==null)return;
+                String key=e.component.flattenToShortString();
+                int pos=positionOf(key);
+                if(pos<0 || items.get(pos)!=e)return;
+                artwork.put(e.token,image);
+                e.bannerArt=wide;
+                e.spot=null;
+                if(e.kind==Entry.APP)e.ambient=0;
+                if(ctx instanceof MainActivity)((MainActivity)ctx).artReady(this,pos,key,image);
+            });
+        });
+        return null;
     }
 
     /** For Lautan's list (LautanList): the app's name, banner, icon, and opening it. */
@@ -490,11 +562,11 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     }
 
     Drawable bannerAt(int position) {
-        return position >= 0 && position < items.size() ? items.get(position).banner : null;
+        return position>=0 && position<items.size() && items.get(position).bannerArt?art(items.get(position)):null;
     }
 
     Drawable iconAt(int position) {
-        return position >= 0 && position < items.size() ? items.get(position).icon : null;
+        return position>=0 && position<items.size() && !items.get(position).bannerArt?art(items.get(position)):null;
     }
 
     void launchAt(int position, View from) {
@@ -525,12 +597,16 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
      * banner (ambientColorAt); the second is the most colourful pixel at least 35° of hue away from it, or the
      * main colour turned 35° and dimmed when the banner has only one colour. Cached per entry.
      */
+    private Drawable colourSource(Entry entry){
+        return features!=null && features.icon(entry.component.flattenToShortString())==FeatureRules.LETTER
+                ?new LetterIcon(entry.name,Design.ACCENT):art(entry);
+    }
     int[] spotColoursAt(int position) {
         if (position < 0 || position >= items.size()) return new int[]{0xFF444444, 0xFF333333};
         Entry e = items.get(position);
         if (e.spot == null) {
             int main = ambientColorAt(position);
-            e.spot = new int[]{main, secondColor(e.banner != null ? e.banner : e.icon, main)};
+            e.spot = new int[]{main, secondColor(colourSource(e), main)};
         }
         return e.spot;
     }
@@ -578,7 +654,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     int ambientColorAt(int position) {
         if (position < 0 || position >= items.size()) return 0xFF444444;
         Entry e = items.get(position);
-        if (e.ambient == 0) e.ambient = vividColor(e.banner != null ? e.banner : e.icon);
+        if (e.ambient == 0) e.ambient = vividColor(colourSource(e));
         return e.ambient;
     }
 

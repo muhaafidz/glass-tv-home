@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0C0E14"
@@ -21,11 +22,11 @@
             android:gravity="center_vertical"
             android:layout_marginBottom="20dp">
 
-            <ImageView
+            <androidx.appcompat.widget.AppCompatImageView
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:src="@drawable/ic_update"
-                android:tint="#FFFFFFFF"
+                app:tint="#FFFFFFFF"
                 android:layout_marginEnd="14dp" />
 
             <LinearLayout
@@ -298,11 +299,11 @@
                 android:gravity="center_vertical"
                 android:layout_marginBottom="4dp">
 
-                <ImageView
+                <androidx.appcompat.widget.AppCompatImageView
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:src="@drawable/ic_coffee"
-                    android:tint="#FFFFFFFF"
+                    app:tint="#FFFFFFFF"
                     android:layout_marginEnd="6dp" />
 
                 <TextView

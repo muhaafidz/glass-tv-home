@@ -21,7 +21,7 @@ class DeckSnapshots {
         renderingMode = com.android.ide.common.rendering.api.SessionParams.RenderingMode.NORMAL,
     )
 
-    private fun render(sea: Boolean, palette: String, studio: Boolean = false, look: String = if (sea) "lautan" else "petak") {
+    private fun render(sea: Boolean, palette: String, studio: Boolean = false, plain:Boolean=false, look: String = if (sea) "lautan" else "petak") {
         val labels = listOf("Cinema", "Music", "Live TV", "Photos")
         val icons = listOf(R.drawable.ic_play, R.drawable.ic_music, R.drawable.ic_livetv, R.drawable.ic_appearance)
         val deck = HomeDeck(paparazzi.context, DeckStyle(look, palette), "en", false, object : HomeDeck.Host {
@@ -41,6 +41,7 @@ class DeckSnapshots {
         deck.update(Date(1778613480000L), "28°   Putrajaya", "Maghrib    7:23 PM")
         if (studio) {
             deck.update(Date(1778613480000L), "", "")
+            if(plain){paparazzi.snapshot(deck);return}
             val root = android.widget.FrameLayout(paparazzi.context)
             root.addView(deck)
             root.addView(View(paparazzi.context).apply { setBackgroundColor(0x94000000.toInt()) })
@@ -59,13 +60,17 @@ class DeckSnapshots {
     @Test fun lautan() = render(true, "biru")
     @Test fun petak() = render(false, "paper")
     @Test fun ink() = render(false, "ink")
+    @Test fun studioLautan() = render(true,"biru",true,true)
+    @Test fun studioPetak() = render(false,"paper",true,true)
+    @Test fun studioUfuk() = render(false,"aprikot",true,true,"ufuk")
+    @Test fun studioRimba() = render(false,"lumut",true,true,"rimba")
     @Test fun studioSettings() = render(false, "ink", true)
     @Test fun features(){
         val root=android.widget.FrameLayout(paparazzi.context)
         root.setBackgroundColor(0xff080f19.toInt())
-        val rows=arrayOf("Minimal mode   ·   Off","Folders   ·   On","App icons   ·   Original","Startup app   ·   Off","Reset features")
+        val rows=arrayOf("Minimal mode   ·   Off","Folders   ·   On","App icons   ·   Original","Startup app   ·   Off","Reset features","Forget missing app")
         val panel=ControlPanel(paparazzi.context,"Features",rows,1,
-            {view,i -> view.feature(i,rows[i],"Group apps locally. Turning this off keeps your folders.",true) },{})
+            {view,i -> view.feature(i,rows[i],"Open folders above All apps or on the top bar. Turning this off keeps your groups.",true,0) },{})
         root.addView(panel,android.widget.FrameLayout.LayoutParams(1692,912,android.view.Gravity.CENTER))
         paparazzi.snapshot(root)
     }

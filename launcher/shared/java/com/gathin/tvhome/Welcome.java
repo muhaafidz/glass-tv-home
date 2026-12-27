@@ -43,6 +43,8 @@ final class Welcome extends LinearLayout {
             return true;
         });
         dialog.show();
+        if(android.os.Build.VERSION.SDK_INT>=33)dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY,page::previous);
         dialog.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT);
         return dialog;
     }

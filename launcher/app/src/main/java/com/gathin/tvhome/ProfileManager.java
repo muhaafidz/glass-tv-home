@@ -189,11 +189,42 @@ public final class ProfileManager {
         return first;
     }
 
-    public static synchronized void setActiveProfile(Context context, String profileId) {
+    static void authorize(Context ctx, Runnable done){
+        if(!ChildModeManager.isChildModeEnabled(ctx)){done.run();return;}
+        ChildModeManager.promptPin(ctx,null,null,new ChildModeManager.PinCallback(){
+            public void onSuccess(){done.run();}
+            public void onCancelled(){}
+        });
+    }
+
+    static void switchTo(MainActivity owner,UserProfile target,Runnable done){
+        Runnable apply=()->{
+            setActiveProfile(owner,target.id);
+            owner.reloadTiles();
+            done.run();
+        };
+        if(target.isChild && !ChildModeManager.enrolled(owner)){
+            ChildModeManager.configure(owner,new ChildModeManager.PinCallback(){
+                public void onSuccess(){apply.run();}
+                public void onCancelled(){}
+            });
+        }else if(!target.isChild && ChildModeManager.isChildModeEnabled(owner)){
+            authorize(owner,()->{
+                ChildModeManager.setChildModeEnabled(owner,false);
+                apply.run();
+            });
+        }else apply.run();
+    }
+
+    private static synchronized void setActiveProfile(Context context, String profileId) {
         if (context == null || profileId == null) return;
         List<UserProfile> list = getAllProfiles(context);
         for (UserProfile p : list) {
             if (profileId.equals(p.id)) {
+                if(p.isChild){
+                    if(!ChildModeManager.enrolled(context))return;
+                    ChildModeManager.setChildModeEnabled(context,true);
+                }
                 Tenang.saveForProfile(context);   // the outgoing profile keeps its look...
                 getPrefs(context).edit()
                         .putString(KEY_ACTIVE_PROFILE_ID, p.id)
@@ -229,6 +260,8 @@ public final class ProfileManager {
         }
 
         if (toRemove == null) return false;
+        if(toRemove.id.equals(getActiveProfile(context).id) && list.stream().allMatch(p->p.isChild || p.id.equals(profileId))
+                && !ChildModeManager.enrolled(context))return false;
         list.remove(toRemove);
         saveProfiles(context, list);
 

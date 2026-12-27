@@ -160,7 +160,6 @@ public class LocationActivity extends Activity {
                 } else {
                     AppLocationManager.setCustomLocation(this, "CUSTOM", z.town, z.state, z.town, z.lat, z.lon);
                 }
-                HomeWeather.forget(this);
                 Azan.schedule(this, z.code);
                 setResult(RESULT_OK);
                 finish();

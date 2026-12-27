@@ -316,9 +316,9 @@ public final class WhoIsWatchingDialog {
             // Click -> Switch active profile immediately!
             card.setOnClickListener(v -> {
                 SoundEffects.playSelect();
-                ProfileManager.setActiveProfile(activity, prof.id);
-                activity.updateTopBarUserIcon();
-                if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+                ProfileManager.switchTo(activity,prof,()->{
+                    if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+                });
             });
 
             // Long Click -> Open Profile Settings (Tetapan Profil)!

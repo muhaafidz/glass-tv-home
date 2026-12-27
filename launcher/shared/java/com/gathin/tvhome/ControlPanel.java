@@ -114,13 +114,20 @@ final class ControlPanel extends LinearLayout {
         return result;
     }
 
-    void feature(int index,String caption,String note,boolean enabled){
+    void feature(int index,String caption,String note,boolean enabled,int mode){
         picture.removeAllViews();
         picture.addView(new View(getContext()){
             final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Shader gradient=new LinearGradient(0,0,436,245,0xff153b52,0xff302455,Shader.TileMode.CLAMP);
+            final boolean initials=index==2 && mode==FeatureRules.LETTER;
+            final boolean mono=index==2 && mode==FeatureRules.MONO;
+            final LetterIcon[] tiles={
+                new LetterIcon(initials?"A":"▶",mono?0xffcfcfcf:0xffa9eedb),
+                new LetterIcon(initials?"B":"♫",mono?0xffdedede:0xfffbc992),
+                new LetterIcon(initials?"C":"★",mono?0xffeeeeee:0xffe0e5ff)};
             @Override protected void onDraw(Canvas c){
                 c.scale(getWidth()/436f,getHeight()/245f);
-                p.setShader(new LinearGradient(0,0,436,245,0xff153b52,0xff302455,Shader.TileMode.CLAMP));
+                p.setShader(gradient);
                 c.drawRect(0,0,436,245,p);
                 p.setShader(null);
                 p.setColor(0x194fdfdf);
@@ -133,11 +140,15 @@ final class ControlPanel extends LinearLayout {
                     p.setColor(0xffc4bfff);
                     c.drawRoundRect(95,84,341,193,20,20,p);
                 }
-                int count=index==0?1:3;
-                String[] labels=index==2?new String[]{"A","B","C"}:new String[]{"▶","♫","★"};
+                if(index==0 && !enabled){
+                    p.setColor(0x99ffffff);
+                    c.drawRoundRect(40,35,112,44,4,4,p);
+                    c.drawRoundRect(40,203,188,209,3,3,p);
+                }
+                int count=3;
                 for(int i=0;i<count;i++){
                     int x=218+(i-count/2)*70,y=index==1?138:121;
-                    LetterIcon tile=new LetterIcon(labels[i],i==0?0xffa9eedb:i==1?0xfffbc992:0xffe0e5ff);
+                    LetterIcon tile=tiles[i];
                     tile.setBounds(x-32,y-32,x+32,y+32);
                     tile.draw(c);
                 }
@@ -153,7 +164,7 @@ final class ControlPanel extends LinearLayout {
         title.setText(caption);
         detail.setText(note);
         chips.removeAllViews();
-        for(int n=0;n<5;n++){
+        for(int n=0;n<rows.length;n++){
             View bar=new View(getContext());
             bar.setBackground(DeckStyle.box(n==index?(enabled?0xffa9eedb:0xffc4bfff):0xff344355,px(3),0,0));
             LayoutParams lp=new LayoutParams(px(n==index?51:19),px(5));

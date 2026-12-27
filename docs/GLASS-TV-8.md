@@ -1,6 +1,6 @@
 # Glass TV 8.0 · Android TV release candidate
 
-**Private testing only.** This branch builds 8.0.0-rc4. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
+**Private testing only.** This branch builds 8.0.0-rc5. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
 
 ## Which build to try
 
@@ -11,7 +11,7 @@
 | Home screens | Lautan, Petak, Ufuk, Rimba | Lautan, Petak, Ufuk, Rimba, Tenang, Sorot |
 | Apps | Installed TV apps exposing a Leanback launch activity | Existing app discovery, profiles and locks |
 | Local services | Clock and date | Includes network weather, prayer, daily reading and device tools |
-| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc4 |
+| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc5 |
 | Android | TV with Android 8 or later, targets API 36 | Android 8 or later, targets API 34 |
 
 Use Studio to try the design alongside an existing installation. Open it from Apps and leave default Home unchanged for the first test. Some manufacturers restrict launcher selection. If the TV supports it, use **Settings → Default home** to choose a launcher. Select the previous launcher again before removing Studio. Android settings names vary by device. Avoid disabling the original launcher. If the default picker is unavailable, open Studio as an app.
@@ -27,14 +27,25 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 5. In Lautan, Petak, Ufuk and Rimba, press Menu or move up from the first row to the top-right control and press OK. Use All apps to browse beyond the first four. Back returns to the shortcuts. Studio only shows apps with a TV launch activity.
 6. Select **Settings → Run setup again** in Studio. In Home open **Appearance → Run setup again**. Existing Home installations with launch history skip first-run setup. Fixed layouts hide grid size, compact layout and wallpaper controls. Daily reading moves to the quick menu if enabled.
 
-## RC4 optional features
+## RC5 changes and upgrade notes
 
-Open **Settings → Features** in Studio or **Settings → My apps → Features** in Home. All four options start off, including on upgrades from RC3. They apply across layouts in the same edition.
+- RC5 uses version code 84 in both launchers and 9 in the installer. Use the same test signing identity for RC4 upgrades. Leave your existing public installation intact.
+- **Re-select the startup app once after upgrading from RC4.** RC5 records the installation time to avoid opening a different installation without confirmation. Re-select after uninstalling and reinstalling an app. Other feature choices carry over.
+- Missing apps no longer erase pins, order, hidden status or folder choices. The first four available pins appear as favourites. If a previous favourite returns, the four visible stars may change. **Settings → Features → Forget missing app** lets you explicitly remove one unavailable component and its saved choices. Only do this after confirming permanent removal.
+- Home and Studio discover apps on background workers. Artwork is loaded on demand, bounded in size and cached against a memory budget. On a cold launch a label may appear before its artwork. The Home grid waits at most 350 ms for its initial layout before allowing an incomplete frame. This is a drawing delay limit, not a startup benchmark.
+- Studio supports the Android 13+ Back callback in addition to older remote keys. Folder cancellation and settings return paths have been revised. Use the dedicated Studio preview images for offline demos. They still contain sample apps.
+- **Home** no longer tries to change screen timeouts, screensaver, accessibility or notification access automatically. Existing TV settings remain in place. Review optional services under **Remote & Home**. The TV decides which controls are available. Both profile pickers use the same Child Mode checks. A parent PIN is required to switch out of Child Mode. Restrictions apply only inside this launcher.
+- **Home** reuses the weather detail cache for Home. Weather and air quality expire independently after 30 minutes. Widgets change visibility. Online services controls network access. Keep Home private pending service licensing and distribution review. Navigation feedback uses TV system effects with the previous mute preference preserved. The reminder chime fallback uses the TV notification tone.
+- **Installer** keeps Android 7 support for the companion by using the platform Base64 API. The launcher target device still needs Android 8 or later.
+
+## Optional features
+
+Open **Settings → Features** in either edition. All four options start off, including on upgrades from RC3. They apply across layouts in the same edition.
 
 - **Minimal mode** hides favourite stars, the Home brand and navigation hints on the four illustrated layouts. The library keeps its page information. Tenang and Sorot hide the greeting and favourite marks. Sorot also hides its remote hint. App names, Settings and saved favourites remain available.
-- **Folders** adds a Folders choice under All apps. On Tenang and Sorot, press Menu or choose **Settings → My apps → Folders**. Hold OK on an app and choose Folders to create a group or change membership. Select Folders again in Features to edit groups or turn them off. Membership survives turning the feature off. Hidden apps stay out of folder lists. Deleting a folder leaves the apps installed.
+- **Folders** keeps All apps one press away. Open All apps and move up from the first row to the Folders button. On Tenang and Sorot use the top bar, press Menu or choose **Settings → My apps → Folders**. Hold OK on an app and choose Folders to create a group or change membership. Select Folders again in Features to edit groups or turn them off. Membership survives turning the feature off. Hidden apps stay out of folder lists. Deleting a folder leaves the apps installed.
 - **App icons** offers Monochrome and Themed initials. Hold OK on an app and choose Icon style to make an exception. Choose Follow theme to remove the exception. Selecting Original globally suspends all overrides.
-- **Startup app** uses the first eligible Home visit after a reboot. Select Off to disable. The TV must expose Android’s boot counter and make Glass TV the default launcher. Opening Glass TV from Apps alone does not trigger it. It saves the attempt before opening the app, skips missing or hidden apps and skips Home Child Mode. It adds no service, permission or boot receiver. Standby usually does not reboot a TV.
+- **Startup app** uses the first eligible Home visit after a reboot. Select Off to disable. The TV must expose Android’s boot counter and make Glass TV the default launcher. Opening Glass TV from Apps alone does not trigger it. If the app is missing, RC5 briefly checks again while the launcher stays in focus. Interaction or leaving the launcher cancels the pending launch. It saves the attempt before opening the app, skips missing or hidden apps and skips Home Child Mode. It adds no service, permission or boot receiver. Standby usually does not reboot a TV.
 - **Reset features** asks for confirmation and clears folder membership, styles and startup choices. Pins, app order, hidden apps and the selected layout stay intact.
 
 ## Earlier RC3 changes for testers
@@ -45,11 +56,15 @@ Open **Settings → Features** in Studio or **Settings → My apps → Features*
 - Weather and air quality have separate observation times. The dashboard dates the last good forecast. A dash indicates unavailable data. Studio remains offline and does not include those services.
 - Pair phone uploads with the current QR code. Closing the dialog ends that session. The link grants access to the corresponding transfer page, including photo management on the wallpaper page. Use only on trusted private Wi-Fi. HTTP does not encrypt traffic. Keep the QR and URL private.
 
-### Manual RC4 checks still required
+### Manual RC5 checks still required
 
 | Scenario | Expected result |
 |---|---|
-| Upgrade from RC3, then switch layouts | Pins and hidden apps persist. All new features start off. Check every layout with Minimal mode on and off. |
+| Upgrade from RC4 | Confirm pins, hidden apps, folders and icon overrides persist. Startup requests reselection. |
+| Package update with a temporarily missing favourite | Confirm stars, hidden status and order recover. Fill the available slot without displacing a visible favourite. Reinstall the startup app and check reselection. |
+| Child profiles in Home | Try both profile pickers. Check enrollment, locked and hidden apps, profile editing, PIN cancellation and switching to an adult profile. |
+| System settings in Home | Record TV sleep, screensaver, accessibility and notification access before opening. Check they remain unchanged through setup, Skip and reboot. |
+| Back on API 36 | Walk back through setup, library pages, folder editors and settings with a remote. Verify focus and fallback launcher recovery. |
 | Folders, locks and app changes | Add two apps. Hide one and lock the other in Home Child Mode. Confirm hidden apps disappear and locked apps require the PIN. Disable and re-enable folders. |
 | Icon overrides | Set initials, override one app with Original, scroll, switch layout and reboot. Restore Original globally and check recycled tiles for stale filters. |
 | Startup app on a supported TV | Reboot with Glass TV as default. Return Home repeatedly and restart the launcher process. Verify one launch only. Repeat with the app hidden, with Child Mode active and with a different default. Expect zero launches. |
@@ -75,7 +90,7 @@ Studio runs offline and has no ads, subscriptions or account sign-in. It launche
 
 ### Studio privacy draft
 
-Glass TV Studio reads the names, icons and launch identifiers of installed Android TV apps to display and open them. It saves favourite, hidden and ordered app identifiers, language, layout, colour, motion and setup choices locally. Optional features can also store folder names, membership, icon choices, a startup app identifier and the last recorded Android boot count on the device. Studio has no Internet permission, ads, analytics or developer account system. Its code sends no app list or preferences off the device. Clearing Studio storage or uninstalling removes its saved choices. Android, the store and apps opened from Studio have their own data practices.
+Glass TV Studio reads the names, icons and launch identifiers of installed Android TV apps to display and open them. It saves favourite, hidden and ordered app identifiers, language, layout, colour, motion and setup choices locally. Optional features can also store folder names, membership, icon choices, a startup app identifier, its installation timestamp and the last recorded Android boot count on the device. Studio has no Internet permission, ads, analytics or developer account system. Its code sends no app list or preferences off the device. Clearing Studio storage or uninstalling removes its saved choices. Android, the store and apps opened from Studio have their own data practices.
 
 Before publishing, add the actual seller identity, privacy contact, effective date and support URL, host the reviewed notice and complete store declarations. This draft applies only to Studio. Home has network services and different data flows.
 
@@ -86,8 +101,8 @@ Use JDK 17, SDK platforms 34 and 36 and build tools 34.0.0. The pinned AGP 8.5.2
 ```sh
 CLEANYOURTV_STRICT=1 python3 -m unittest discover -s tests
 cd launcher
-bash gradlew --no-daemon -Pstudio testReleaseUnitTest assembleRelease :studio:bundleRelease
-bash studio/verify.sh
+bash gradlew --no-daemon -Pstudio testReleaseUnitTest lintRelease assembleRelease :studio:bundleRelease
+bash verify-release.sh
 unzip -p installer/build/outputs/apk/release/installer-release.apk assets/glass-tv-home.apk | cmp - app/build/outputs/apk/release/app-release.apk
 bash gradlew -Psnapshots :app:verifyPaparazziDebug --tests '*.DeckSnapshots'
 ```
@@ -100,4 +115,4 @@ The Studio release bundle is generated at `launcher/studio/build/outputs/bundle/
 - [ ] Verify cold start, first-run Back and Skip, reboot, focus restoration, app launch and return, long OK, removal of pinned apps, empty app list, 1–3 apps, 7+ apps and long labels on real remotes. Include a remote without a Menu button.
 - [ ] Check all three languages, 12/24-hour clocks, reduced motion, all palettes, overscan and readability at viewing distance on a low-memory 720p TV, a 1080p TV and a 4K device. Measure startup, heap and frame timing on hardware. Test sleep and wake.
 - [ ] Verify optional Home assignment and recovery on each advertised model. Test purchase, reinstall, signed upgrade and refund through the intended store. Publish support terms, device limits, privacy information and authentic device screenshots. Review the proposed icon, TV banner and feature art in `launcher/studio/branding`. Native previews in this repo use sample data.
-- [ ] Keep Home and the installer out of the Studio listing. Resolve the remaining network service, audio, upload server, updater and signing issues in [the Home audit](SETTINGS-AND-COMMERCIAL-AUDIT.md) before selling Home.
+- [ ] Keep Home and the installer out of the Studio listing. Confirm commercial rights for network services and media. Review phone pairing, updates, privileged actions and signing separately before selling Home. See [RC5 verification](RC5-VERIFICATION.md).

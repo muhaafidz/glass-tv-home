@@ -640,12 +640,12 @@
                         android:focusable="true"
                         android:clickable="true">
 
-                        <ImageView
+                        <androidx.appcompat.widget.AppCompatImageView
                             android:id="@+id/weatherWarningIcon"
                             android:layout_width="7dp"
                             android:layout_height="7dp"
                             android:src="@drawable/tn_dot"
-                            android:tint="?attr/tnAmber"
+                            app:tint="?attr/tnAmber"
                             android:contentDescription="Amaran Cuaca" />
 
                         <TextView
@@ -782,21 +782,21 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <ImageView
+                    <androidx.appcompat.widget.AppCompatImageView
                         android:id="@+id/btnInlinePrev"
                         android:layout_width="36dp"
                         android:layout_height="36dp"
                         android:padding="8dp"
                         android:scaleType="centerInside"
                         android:src="@drawable/ic_skip_previous"
-                        android:tint="@color/ic_np_tint"
+                        app:tint="@color/ic_np_tint"
                         android:focusable="true"
                         android:clickable="true"
                         android:background="@drawable/bg_np_round_btn"
                         android:nextFocusLeft="@+id/cardTrackInfo"
                         android:nextFocusRight="@+id/btnInlinePlayPause" />
 
-                    <ImageView
+                    <androidx.appcompat.widget.AppCompatImageView
                         android:id="@+id/btnInlinePlayPause"
                         android:layout_width="38dp"
                         android:layout_height="38dp"
@@ -804,14 +804,14 @@
                         android:padding="8dp"
                         android:scaleType="centerInside"
                         android:src="@drawable/ic_pause"
-                        android:tint="@color/ic_np_tint"
+                        app:tint="@color/ic_np_tint"
                         android:focusable="true"
                         android:clickable="true"
                         android:background="@drawable/bg_np_round_btn"
                         android:nextFocusLeft="@+id/btnInlinePrev"
                         android:nextFocusRight="@+id/btnInlineNext" />
 
-                    <ImageView
+                    <androidx.appcompat.widget.AppCompatImageView
                         android:id="@+id/btnInlineNext"
                         android:layout_width="36dp"
                         android:layout_height="36dp"
@@ -819,14 +819,14 @@
                         android:padding="8dp"
                         android:scaleType="centerInside"
                         android:src="@drawable/ic_skip_next"
-                        android:tint="@color/ic_np_tint"
+                        app:tint="@color/ic_np_tint"
                         android:focusable="true"
                         android:clickable="true"
                         android:background="@drawable/bg_np_round_btn"
                         android:nextFocusLeft="@+id/btnInlinePlayPause"
                         android:nextFocusRight="@+id/btnInlineClose" />
 
-                    <ImageView
+                    <androidx.appcompat.widget.AppCompatImageView
                         android:id="@+id/btnInlineClose"
                         android:layout_width="36dp"
                         android:layout_height="36dp"
@@ -834,7 +834,7 @@
                         android:padding="9dp"
                         android:scaleType="centerInside"
                         android:src="@drawable/ic_close"
-                        android:tint="@color/ic_np_tint"
+                        app:tint="@color/ic_np_tint"
                         android:focusable="true"
                         android:clickable="true"
                         android:background="@drawable/bg_np_round_btn"
@@ -852,6 +852,11 @@
                 android:layout_alignBottom="@id/leftBlock"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnFolders"
+                    style="@style/TopMenuButton"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/btnInputs"

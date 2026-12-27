@@ -31,39 +31,28 @@ final class Design {
     /** Sinar name for the screen background. */
     static int CANVAS = BG1;
 
-    private static final int[] ATTRS = {
-            R.attr.tnBg1, R.attr.tnBg2, R.attr.tnBlobA, R.attr.tnBlobB,
-            R.attr.tnSurface, R.attr.tnSurfaceRaised, R.attr.tnSurfaceFocus, R.attr.tnHairline,
-            R.attr.tnCard, R.attr.tnChip, R.attr.tnLine, R.attr.tnText, R.attr.tnMuted,
-            R.attr.tnAccent, R.attr.tnAccentSoft, R.attr.tnAccentDim, R.attr.tnAccentGlow,
-            R.attr.tnOnAccent, R.attr.tnWarm, R.attr.tnAmber, R.attr.tnAmberBg, R.attr.tnGood,
-            R.attr.tnCoral, R.attr.tnCyan, R.attr.tnViolet, R.attr.tnWave, R.attr.tnInk, R.attr.tnStars, R.attr.tnIsLight,
-            R.attr.tnFocusShape, R.attr.tnBackdrop, R.attr.tnTextSkew,
-    };
-
     /** Reads every token from the context's theme; a missing token keeps its current value. */
     static void load(Context ctx) {
-        TypedArray a = ctx.obtainStyledAttributes(ATTRS);
+        TypedArray a = ctx.obtainStyledAttributes(R.styleable.GlassTokens);
         try {
-            int i = 0;
-            BG1 = a.getColor(i++, BG1); BG2 = a.getColor(i++, BG2);
-            BLOB_A = a.getColor(i++, BLOB_A); BLOB_B = a.getColor(i++, BLOB_B);
-            SURFACE = a.getColor(i++, SURFACE); SURFACE_RAISED = a.getColor(i++, SURFACE_RAISED);
-            SURFACE_FOCUS = a.getColor(i++, SURFACE_FOCUS); HAIRLINE = a.getColor(i++, HAIRLINE);
-            CARD = a.getColor(i++, CARD); CHIP = a.getColor(i++, CHIP); LINE = a.getColor(i++, LINE);
-            TEXT = a.getColor(i++, TEXT); TEXT_MUTED = a.getColor(i++, TEXT_MUTED);
-            ACCENT = a.getColor(i++, ACCENT); ACCENT_SOFT = a.getColor(i++, ACCENT_SOFT);
-            ACCENT_DIM = a.getColor(i++, ACCENT_DIM); ACCENT_GLOW = a.getColor(i++, ACCENT_GLOW);
-            ON_ACCENT = a.getColor(i++, ON_ACCENT); WARM = a.getColor(i++, WARM);
-            AMBER = a.getColor(i++, AMBER); AMBER_BG = a.getColor(i++, AMBER_BG); GOOD = a.getColor(i++, GOOD);
-            CORAL = a.getColor(i++, CORAL); CYAN = a.getColor(i++, CYAN); VIOLET = a.getColor(i++, VIOLET);
-            WAVE = a.getColor(i++, WAVE);
-            INK = a.getColor(i++, INK);
-            STARS = a.getFloat(i++, STARS);
-            IS_LIGHT = a.getBoolean(i++, IS_LIGHT);
-            FOCUS_SHAPE = a.getInt(i++, 0);
-            BACKDROP = a.getInt(i++, 0);
-            TEXT_SKEW = a.getFloat(i, 0f);
+            BG1 = a.getColor(R.styleable.GlassTokens_tnBg1, BG1); BG2 = a.getColor(R.styleable.GlassTokens_tnBg2, BG2);
+            BLOB_A = a.getColor(R.styleable.GlassTokens_tnBlobA, BLOB_A); BLOB_B = a.getColor(R.styleable.GlassTokens_tnBlobB, BLOB_B);
+            SURFACE = a.getColor(R.styleable.GlassTokens_tnSurface, SURFACE); SURFACE_RAISED = a.getColor(R.styleable.GlassTokens_tnSurfaceRaised, SURFACE_RAISED);
+            SURFACE_FOCUS = a.getColor(R.styleable.GlassTokens_tnSurfaceFocus, SURFACE_FOCUS); HAIRLINE = a.getColor(R.styleable.GlassTokens_tnHairline, HAIRLINE);
+            CARD = a.getColor(R.styleable.GlassTokens_tnCard, CARD); CHIP = a.getColor(R.styleable.GlassTokens_tnChip, CHIP); LINE = a.getColor(R.styleable.GlassTokens_tnLine, LINE);
+            TEXT = a.getColor(R.styleable.GlassTokens_tnText, TEXT); TEXT_MUTED = a.getColor(R.styleable.GlassTokens_tnMuted, TEXT_MUTED);
+            ACCENT = a.getColor(R.styleable.GlassTokens_tnAccent, ACCENT); ACCENT_SOFT = a.getColor(R.styleable.GlassTokens_tnAccentSoft, ACCENT_SOFT);
+            ACCENT_DIM = a.getColor(R.styleable.GlassTokens_tnAccentDim, ACCENT_DIM); ACCENT_GLOW = a.getColor(R.styleable.GlassTokens_tnAccentGlow, ACCENT_GLOW);
+            ON_ACCENT = a.getColor(R.styleable.GlassTokens_tnOnAccent, ON_ACCENT); WARM = a.getColor(R.styleable.GlassTokens_tnWarm, WARM);
+            AMBER = a.getColor(R.styleable.GlassTokens_tnAmber, AMBER); AMBER_BG = a.getColor(R.styleable.GlassTokens_tnAmberBg, AMBER_BG); GOOD = a.getColor(R.styleable.GlassTokens_tnGood, GOOD);
+            CORAL = a.getColor(R.styleable.GlassTokens_tnCoral, CORAL); CYAN = a.getColor(R.styleable.GlassTokens_tnCyan, CYAN); VIOLET = a.getColor(R.styleable.GlassTokens_tnViolet, VIOLET);
+            WAVE = a.getColor(R.styleable.GlassTokens_tnWave, WAVE);
+            INK = a.getColor(R.styleable.GlassTokens_tnInk, INK);
+            STARS = a.getFloat(R.styleable.GlassTokens_tnStars, STARS);
+            IS_LIGHT = a.getBoolean(R.styleable.GlassTokens_tnIsLight, IS_LIGHT);
+            FOCUS_SHAPE = a.getInt(R.styleable.GlassTokens_tnFocusShape, 0);
+            BACKDROP = a.getInt(R.styleable.GlassTokens_tnBackdrop, 0);
+            TEXT_SKEW = a.getFloat(R.styleable.GlassTokens_tnTextSkew, 0f);
             CANVAS = BG1;
         } finally {
             a.recycle();

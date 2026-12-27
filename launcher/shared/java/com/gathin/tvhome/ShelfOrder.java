@@ -16,21 +16,23 @@ final class ShelfOrder {
         values.remove("");
         return new ArrayList<>(values);
     }
-    void retain(Set<String> installed) {
-        pins.retainAll(installed);
-        order.retainAll(installed);
-        hidden.retainAll(installed);
+    // A query is only a snapshot. Dormant choices survive updates and profile restrictions.
+    private final Set<String> active=new LinkedHashSet<>();
+    boolean pinned(String key){return active.contains(key);}
+    String replacement(){
+        return active.size()<LIMIT?null:new ArrayList<>(active).get(LIMIT-1);
     }
-    void pin(String id) {
-        pins.remove(id);
-        pins.add(0,id);
-        if(pins.size()>LIMIT) pins.remove(LIMIT);
+    void pinVisible(String key){
+        String last=replacement();
+        if(last!=null)pins.remove(last);
+        pins.remove(key);
+        pins.add(0,key);
     }
     void move(List<String> visible,String id,String target) {
         if(id.equals(target) || !visible.contains(id) || !visible.contains(target)) return;
         List<String> group=new ArrayList<>();
-        boolean pinned=pins.contains(id);
-        for(String key:visible) if(pins.contains(key)==pinned) group.add(key);
+        boolean pinned=pinned(id);
+        for(String key:visible) if(pinned(key)==pinned) group.add(key);
         if(!group.contains(target)) return;
         int to=group.indexOf(target);
         group.remove(id);
@@ -42,7 +44,13 @@ final class ShelfOrder {
     <T> void apply(List<T> apps,java.util.function.Function<T,String> id) {
         apps.removeIf(a->hidden.contains(id.apply(a)));
         Map<String,Integer> rank=new HashMap<>();
-        for(String key:pins) rank.putIfAbsent(key,rank.size());
+        Set<String> visible=new HashSet<>();
+        for(T item:apps)visible.add(id.apply(item));
+        active.clear();
+        for(String key:pins)if(visible.contains(key) && active.size()<LIMIT){
+            active.add(key);
+            rank.putIfAbsent(key,rank.size());
+        }
         for(String key:order) rank.putIfAbsent(key,rank.size());
         apps.sort(Comparator.comparingInt(a->rank.getOrDefault(id.apply(a),Integer.MAX_VALUE)));
     }

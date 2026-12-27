@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="42dp"
     android:orientation="horizontal"
@@ -10,12 +11,12 @@
     android:focusable="true"
     android:clickable="true">
 
-    <ImageView
+    <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/icon"
         android:layout_width="20dp"
         android:layout_height="20dp"
         android:scaleType="center"
-        android:tint="@drawable/top_text"
+        app:tint="@drawable/top_text"
         android:duplicateParentState="true"
         android:contentDescription="@null" />
 

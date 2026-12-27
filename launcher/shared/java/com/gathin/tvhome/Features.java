@@ -19,9 +19,14 @@ final class Features {
     private Runnable back;
     private boolean attempted;
 
-    Features(Activity owner,String lang,AppActions.Host host){
+    private final ShelfOrder model;
+    private final Runnable save;
+    Features(Activity owner,String lang,AppActions.Host host,ShelfOrder model,Runnable save){
+        this.model=model;
+        this.save=save;
         this.owner=owner;
         this.host=host;
+        retry=host::refreshCatalog;
         this.lang=lang;
         prefs=owner.getSharedPreferences("optional_features",0);
     }
@@ -46,41 +51,137 @@ final class Features {
         ResolveInfo ri=owner.getPackageManager().resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY);
         return ri!=null && ri.activityInfo!=null && owner.getPackageName().equals(ri.activityInfo.packageName);
     }
+    private long deadline;
+    private boolean interrupted;
+    private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable retry;
+    private boolean homeVisit(){
+        return owner.getIntent()!=null && owner.getIntent().hasCategory(Intent.CATEGORY_HOME);
+    }
+    private long installed(String id){
+        ComponentName c=ComponentName.unflattenFromString(id);
+        if(c!=null)try{
+            return owner.getPackageManager().getPackageInfo(c.getPackageName(),0).firstInstallTime;
+        }catch(PackageManager.NameNotFoundException | SecurityException ignored){}
+        return -1;
+    }
+    void cancelStartup(){
+        interrupted=true;
+        timer.removeCallbacks(retry);
+        if(attempted || startup().isEmpty())return;
+        attempted=true;
+        int count=boot();
+        if(count>=0)prefs.edit().putInt("boot",count).apply();
+    }
     void tryStartup(boolean setup,boolean child){
         if(attempted || startup().isEmpty() || !owner.hasWindowFocus() || owner.isFinishing()
-                || owner.isDestroyed() || owner.getIntent()==null || !owner.getIntent().hasCategory(Intent.CATEGORY_HOME))return;
-        attempted=true;
+                || owner.isDestroyed() || !homeVisit())return;
         int now=boot(),last=prefs.getInt("boot",-1);
-        if(now<0 || now==last)return;
+        if(now<0 || now==last){attempted=true;return;}
         String app=startup();
-        // Consume the attempt even for missing or blocked apps. Never retry in a Home loop.
-        if(!prefs.edit().putInt("boot",now).commit())return;
-        if(FeatureRules.due(now,last,defaultHome(),setup,child,host.visible().contains(app)))host.launch(app);
+        boolean available=host.visible().contains(app);
+        long elapsed=android.os.SystemClock.elapsedRealtime();
+        if(deadline==0)deadline=elapsed+3000;
+        timer.removeCallbacks(retry);
+        if(!available && setup && !child && elapsed<deadline){
+            timer.postDelayed(retry,1000);
+            return;
+        }
+        attempted=true;
+        // Persist before launch so an activity restart cannot cause a Home loop.
+        boolean eligible=FeatureRules.due(now,last,defaultHome(),setup,child,available);
+        new Thread(()->{
+            if(!prefs.edit().putInt("boot",now).commit() || !eligible)return;
+            long current=installed(app);
+            timer.post(()->{
+                if(interrupted || owner.isFinishing() || owner.isDestroyed() || !owner.hasWindowFocus()
+                        || !homeVisit() || !app.equals(startup()) || !defaultHome()
+                        || !host.startupAllowed() || !host.visible().contains(app))return;
+                if(FeatureRules.sameInstall(prefs.getLong("installed",-1),current))host.launch(app);
+            });
+        },"glass-startup").start();
+    }
+
+    private String startupState(String app){
+        if(app.isEmpty())return on(false);
+        if(boot()<0)return tr("Unsupported","Tidak disokong","Tidak didukung");
+        if(!host.visible().contains(app))return tr("Unavailable","Tiada","Tidak tersedia");
+        if(!FeatureRules.sameInstall(prefs.getLong("installed",-1),installed(app)))
+            return tr("Reselect app","Pilih semula","Pilih ulang");
+        if(!defaultHome())return tr("Set default Home","Pilih pelancar lalai","Pilih peluncur utama");
+        return host.label(app);
+    }
+
+    private void forgetMissing(){
+        Set<String> ids=new TreeSet<>(model.pins);
+        ids.addAll(model.order);
+        ids.addAll(model.hidden);
+        if(!startup().isEmpty())ids.add(startup());
+        for(String name:names())ids.addAll(saved(name));
+        for(String key:prefs.getAll().keySet())if(key.startsWith(ICON))ids.add(key.substring(ICON.length()));
+        ids.removeIf(host::inCatalog);
+        if(ids.isEmpty()){
+            Toast.makeText(owner,tr("No missing apps","Tiada aplikasi hilang","Tidak ada aplikasi hilang"),Toast.LENGTH_SHORT).show();
+            panel(5);
+            return;
+        }
+        String[] keys=ids.toArray(new String[0]);
+        new AlertDialog.Builder(owner).setTitle(tr("Forget missing app","Lupakan aplikasi","Lupakan aplikasi"))
+                .setItems(keys,(dialog,i)->{
+                    String key=keys[i];
+                    new AlertDialog.Builder(owner).setTitle(key)
+                            .setMessage(tr("Forget pins, order, hiding, folders, icon and startup choice for this app?",
+                                    "Padam semua pilihan termasuk status tersembunyi aplikasi ini?",
+                                    "Hapus semua pilihan termasuk status tersembunyi aplikasi ini?"))
+                            .setNegativeButton(android.R.string.cancel,(d,n)->panel(5))
+                            .setOnCancelListener(d->panel(5))
+                            .setPositiveButton(android.R.string.ok,(d,n)->{
+                                if(!host.inCatalog(key)){
+                                    SharedPreferences.Editor editor=prefs.edit().remove(ICON+key);
+                                    if(startup().equals(key))editor.remove("startup").remove("installed");
+                                    for(String name:names()){
+                                        Set<String> items=saved(name);
+                                        if(items.remove(key))editor.putStringSet(DIR+name,items);
+                                    }
+                                    editor.apply();
+                                    model.pins.remove(key);
+                                    model.order.remove(key);
+                                    model.hidden.remove(key);
+                                    save.run();
+                                    host.changed(null);
+                                }
+                                panel(5);
+                            }).show();
+                }).setOnCancelListener(d->panel(5)).show();
     }
 
     void open(Runnable back){this.back=back;panel(0);}
     private void panel(int index){
         String app=startup();
-        String startupLabel=app.isEmpty()?on(false):host.visible().contains(app)?host.label(app):tr("Unavailable","Tiada","Tidak tersedia");
+        String startupLabel=startupState(app);
         String[] rows={
                 tr("Minimal mode","Mod minimal","Mode minimal")+"   ·   "+on(minimal()),
                 folderTitle()+"   ·   "+on(folders()),
                 tr("App icons","Ikon aplikasi","Ikon aplikasi")+"   ·   "+styles()[icons()],
                 tr("Startup app","Aplikasi mula","Aplikasi awal")+"   ·   "+startupLabel,
-                tr("Reset features","Tetap semula","Atur ulang")};
+                tr("Reset features","Tetap semula","Atur ulang"),
+                tr("Forget missing app","Lupakan aplikasi","Lupakan aplikasi")};
         String[] notes={
                 tr("Hide branding, tips and extra captions. Controls stay available.","Sembunyikan jenama, petua dan kapsyen tambahan.","Sembunyikan merek, petunjuk dan keterangan tambahan."),
-                tr("Group apps locally. Turning this off keeps your folders.","Kumpul aplikasi. Folder disimpan apabila dimatikan.","Kelompokkan aplikasi. Folder tetap tersimpan saat dimatikan."),
+                tr("Open folders above All apps or on the top bar. Turning this off keeps your groups.","Kumpul aplikasi. Folder disimpan apabila dimatikan.","Kelompokkan aplikasi. Folder tetap tersimpan saat dimatikan."),
                 tr("Change all icons. Hold OK on an app to override its style.","Tukar ikon. Tahan OK untuk pilih gaya setiap aplikasi.","Ubah ikon. Tahan OK untuk memilih gaya tiap aplikasi."),
                 tr("Once after reboot when Glass TV is default Home. No extra permission.","Sekali selepas but semula jika Glass TV pelancar lalai.","Sekali setelah mulai ulang jika Glass TV peluncur utama."),
-                tr("Disable extras and clear folders and icon choices. Your pins stay.","Padam folder dan pilihan ikon. Kegemaran dikekalkan.","Hapus folder dan pilihan ikon. Favorit tetap tersimpan.")};
+                tr("Disable extras and clear folders and icon choices. Your pins stay.","Padam folder dan pilihan ikon. Kegemaran dikekalkan.","Hapus folder dan pilihan ikon. Favorit tetap tersimpan."),
+                tr("Remove saved choices for one unavailable app. Only use this after uninstalling it.",
+                    "Padam pilihan aplikasi yang telah dinyahpasang.","Hapus pilihan aplikasi yang telah dicopot.")};
         ControlPanel.show(owner,heading(),rows,index,(view,i)->view.feature(i,rows[i],notes[i],
-                i==0?minimal():i==1?folders():i==2?icons()!=0:i==3&&!app.isEmpty()),i->{
+                i==0?minimal():i==1?folders():i==2?icons()!=0:i==3&&!app.isEmpty(),icons()),i->{
             switch(i){
                 case 0: prefs.edit().putBoolean("minimal",!minimal()).apply();changed(i);break;
                 case 1: folderOptions();break;
                 case 2: chooseIcon(null);break;
                 case 3: chooseStartup();break;
+                case 5: forgetMissing();break;
                 case 4:
                     new AlertDialog.Builder(owner).setTitle(rows[i]).setMessage(notes[i])
                         .setPositiveButton(android.R.string.ok,(d,n)->{prefs.edit().clear().apply();changed(i);})
@@ -118,10 +219,13 @@ final class Features {
                 .setSingleChoiceItems(names,ids.indexOf(startup())+1,(dialog,n)->{
                     dialog.dismiss();
                     int count=boot();
-                    if(n>0 && count<0){
+                    long stamp=n==0?-1:installed(ids.get(n-1));
+                    if(n>0 && stamp<=0){
+                        Toast.makeText(owner,tr("Unavailable","Tiada","Tidak tersedia"),Toast.LENGTH_LONG).show();
+                    }else if(n>0 && count<0){
                         Toast.makeText(owner,tr("Boot count unavailable","Kiraan but tiada","Jumlah boot tidak tersedia"),Toast.LENGTH_LONG).show();
                     } else {
-                        prefs.edit().putString("startup",n==0?"":ids.get(n-1)).putInt("boot",count).apply();
+                        prefs.edit().putString("startup",n==0?"":ids.get(n-1)).putInt("boot",count).putLong("installed",stamp).apply();
                         if(n>0 && !defaultHome())Toast.makeText(owner,tr("Select Glass TV as default Home first","Pilih Glass TV sebagai pelancar lalai","Pilih Glass TV sebagai peluncur utama"),Toast.LENGTH_LONG).show();
                     }
                     panel(3);
@@ -147,13 +251,13 @@ final class Features {
         return result;
     }
     private Set<String> saved(String name){return new HashSet<>(prefs.getStringSet(DIR+name,Collections.emptySet()));}
-    private void create(Consumer<String> next){
+    private void create(Consumer<String> next,Runnable cancel){
         EditText text=new EditText(owner);
         text.setSingleLine();
         text.setHint(tr("Folder name","Nama folder","Nama folder"));
         text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
         AlertDialog dialog=new AlertDialog.Builder(owner).setTitle(tr("New folder","Folder baharu","Folder baru"))
-                .setView(text).setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).show();
+                .setView(text).setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,(v,n)->cancel.run()).setOnCancelListener(v->cancel.run()).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String name=FeatureRules.name(text.getText().toString());
             if(name.isEmpty() || names().stream().anyMatch(name::equalsIgnoreCase)){
@@ -171,7 +275,7 @@ final class Features {
         labels.add(tr("+ New folder","+ Folder baharu","+ Folder baru"));
         for(String group:groups)labels.add((saved(group).contains(key)?"✓   ":"")+group);
         new AlertDialog.Builder(owner).setTitle(host.label(key)).setItems(labels.toArray(new String[0]),(dialog,i)->{
-            if(i==0)create(name->toggle(name,key));
+            if(i==0)create(name->toggle(name,key),()->assign(key));
             else toggle(groups.get(i-1),key);
         }).show();
     }
@@ -183,35 +287,36 @@ final class Features {
         prefs.edit().putStringSet(DIR+name,items).apply();
         Toast.makeText(owner,(added?"+ ":"− ")+name,Toast.LENGTH_SHORT).show();
     }
-    void library(Runnable all){
-        DeckMenu.show(owner,folderTitle(),new String[]{tr("All apps","Semua aplikasi","Semua aplikasi"),folderTitle()},-1,
-                i->{if(i==0)all.run();else browse(false);});
-    }
     void browse(boolean manage){
         if(!folders())return;
         List<String> groups=names();
         List<String> labels=new ArrayList<>();
         List<String> visible=host.visible();
-        for(String name:groups)labels.add(name+"    ·    "+FeatureRules.members(visible,saved(name)).size());
+        Set<String> shown=new HashSet<>(visible);
+        for(String name:groups){
+            int count=0;
+            for(String key:saved(name))if(shown.contains(key))count++;
+            labels.add(name+"    ·    "+count);
+        }
         if(manage) labels.add(tr("+ New folder","+ Folder baharu","+ Folder baru"));
         if(labels.isEmpty()){
             Toast.makeText(owner,tr("Hold OK on an app to create a folder","Tahan OK pada aplikasi untuk buat folder","Tahan OK pada aplikasi untuk membuat folder"),Toast.LENGTH_LONG).show();
             return;
         }
         new AlertDialog.Builder(owner).setTitle(folderTitle()).setItems(labels.toArray(new String[0]),(dialog,i)->{
-            if(i==groups.size()){create(this::edit);return;}
+            if(i==groups.size()){create(this::edit,()->browse(true));return;}
             String name=groups.get(i);
-            if(!manage){launchFolder(name);return;}
+            if(!manage){launchFolder(name,manage);return;}
             DeckMenu.show(owner,name,new String[]{tr("Open","Buka","Buka"),tr("Edit apps","Ubah aplikasi","Ubah aplikasi"),
                     tr("Delete folder","Padam folder","Hapus folder")},-1,n->{
-                if(n==0) launchFolder(name);
+                if(n==0) launchFolder(name,manage);
                 else if(n==1)edit(name);
                 else new AlertDialog.Builder(owner).setTitle(name).setMessage(tr("Delete folder? Apps stay installed.","Padam folder? Aplikasi kekal.","Hapus folder? Aplikasi tetap terpasang."))
-                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,which)->{
+                        .setOnCancelListener(d->browse(true)).setNegativeButton(android.R.string.cancel,(d,n2)->browse(true)).setPositiveButton(android.R.string.ok,(d,which)->{
                             prefs.edit().remove(DIR+name).apply();browse(true);
                         }).show();
-            });
-        }).show();
+            }).setOnCancelListener(d->browse(true));
+        }).setOnCancelListener(d->{if(manage)panel(1);}).show();
     }
     private void edit(String name){
         List<String> ids=host.visible();
@@ -227,12 +332,13 @@ final class Features {
         }).setPositiveButton(android.R.string.ok,(dialog,n)->{
             prefs.edit().putStringSet(DIR+name,selected).apply();
             browse(true);
-        }).setNegativeButton(android.R.string.cancel,null).show();
+        }).setNegativeButton(android.R.string.cancel,(d,n)->browse(true)).setOnCancelListener(d->browse(true)).show();
     }
-    private void launchFolder(String name){
+    private void launchFolder(String name,boolean manage){
         List<String> ids=FeatureRules.members(host.visible(),saved(name));
         if(ids.isEmpty()){
             Toast.makeText(owner,tr("No visible apps","Tiada aplikasi","Tidak ada aplikasi"),Toast.LENGTH_SHORT).show();
+            browse(manage);
             return;
         }
         String[] apps=new String[ids.size()];
@@ -240,6 +346,6 @@ final class Features {
         new AlertDialog.Builder(owner).setTitle(name).setItems(apps,(d,i)->{
             String id=ids.get(i);
             if(host.visible().contains(id))host.launch(id);
-        }).show();
+        }).setOnCancelListener(d->browse(manage)).show();
     }
 }

@@ -215,7 +215,7 @@ public final class ProfileAvatarHelper {
                 if (!token.equals(iv.getTag())) return;
                 if (decodedDrawable != null) {
                     iv.setImageDrawable(decodedDrawable);
-                    if (decodedDrawable instanceof AnimatedImageDrawable) {
+                    if (Build.VERSION.SDK_INT >= 28 && decodedDrawable instanceof AnimatedImageDrawable) {
                         AnimatedImageDrawable aid = (AnimatedImageDrawable) decodedDrawable;
                         boolean animEnabled = !DevicePerformance.isLowSpec(iv.getContext());
                         try {

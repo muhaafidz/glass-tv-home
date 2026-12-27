@@ -1,0 +1,36 @@
+<resources>
+    <declare-styleable name="GlassTokens">
+        <attr name="tnBg1"/>
+        <attr name="tnBg2"/>
+        <attr name="tnBlobA"/>
+        <attr name="tnBlobB"/>
+        <attr name="tnSurface"/>
+        <attr name="tnSurfaceRaised"/>
+        <attr name="tnSurfaceFocus"/>
+        <attr name="tnHairline"/>
+        <attr name="tnCard"/>
+        <attr name="tnChip"/>
+        <attr name="tnLine"/>
+        <attr name="tnText"/>
+        <attr name="tnMuted"/>
+        <attr name="tnAccent"/>
+        <attr name="tnAccentSoft"/>
+        <attr name="tnAccentDim"/>
+        <attr name="tnAccentGlow"/>
+        <attr name="tnOnAccent"/>
+        <attr name="tnWarm"/>
+        <attr name="tnAmber"/>
+        <attr name="tnAmberBg"/>
+        <attr name="tnGood"/>
+        <attr name="tnCoral"/>
+        <attr name="tnCyan"/>
+        <attr name="tnViolet"/>
+        <attr name="tnWave"/>
+        <attr name="tnInk"/>
+        <attr name="tnStars"/>
+        <attr name="tnIsLight"/>
+        <attr name="tnFocusShape"/>
+        <attr name="tnBackdrop"/>
+        <attr name="tnTextSkew"/>
+    </declare-styleable>
+</resources>

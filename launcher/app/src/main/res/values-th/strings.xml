@@ -19,4 +19,30 @@
 
     <string name="tile_move">ย้าย</string>
     <string name="tile_app_info">ข้อมูลแอป</string>
+    <string name="vpn">VPN</string>
+    <string name="vpn_off">ปิด VPN</string>
+    <string name="home_settings">หน้าหลักเริ่มต้น</string>
+    <string name="home_settings_help">เลือกหน้าหลักในการตั้งค่าระบบแล้วกดปุ่มโฮม</string>
+    <string name="input_key_service_description">กดปุ่มอินพุตเพื่อเลือกแหล่งสัญญาณ</string>
+    <string name="home_key_name">ปุ่มโฮม</string>
+    <string name="home_key_description">กดปุ่มโฮมเพื่อเปิดหน้าหลักนี้</string>
+    <string name="card_prompt_title">การ์ดใหม่จาก %1$s</string>
+    <string name="card_prompt_body">%1$s แสดงการ์ดได้ หากซ่อนจะคงไอคอนเดิมไว้</string>
+    <string name="card_prompt_names">การ์ด %1$s จาก %2$s</string>
+    <string name="card_prompt_resigned">คีย์ลงนามของ %1$s เปลี่ยนแล้ว โปรดเลือกอีกครั้ง</string>
+    <string name="card_prompt_relabelled">%1$s เปลี่ยนชื่อการ์ด โปรดเลือกอีกครั้ง</string>
+    <string name="card_prompt_hint">กดตกลงค้างที่การตั้งค่าเพื่อเปลี่ยน</string>
+    <string name="card_prompt_identity">%1$s คีย์ %2$s</string>
+    <string name="card_keep_hidden">ซ่อนต่อไป</string>
+    <string name="card_show">แสดงการ์ด</string>
+    <string name="card_not_saved">บันทึกไม่ได้</string>
+    <string name="module_cards">การ์ดโมดูล</string>
+    <string name="no_module_cards">ไม่มีการ์ดติดตั้ง</string>
+    <string name="card_app_name">แอป %1$s</string>
+    <string name="card_state_shown">แสดง</string>
+    <string name="card_state_over_limit">แสดง เกินขีดจำกัด 8 ใบ</string>
+    <string name="card_state_hidden">ซ่อน</string>
+    <string name="card_state_new">ใหม่</string>
+    <string name="card_state_new_key">คีย์ใหม่</string>
+    <string name="card_state_new_label">ชื่อใหม่</string>
 </resources>

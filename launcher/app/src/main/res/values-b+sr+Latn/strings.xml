@@ -25,4 +25,23 @@
     <string name="home_key_description">Dugme Home na daljinskom otvara ovaj početni ekran.</string>
     <string name="tile_move">Premesti</string>
     <string name="tile_app_info">Informacije o aplikaciji</string>
+    <string name="card_prompt_title">Nova kartica iz %1$s</string>
+    <string name="card_prompt_body">%1$s može prikazati karticu. Ako je sakrijete, ostaje obična ikona.</string>
+    <string name="card_prompt_names">Kartica %1$s iz aplikacije %2$s</string>
+    <string name="card_prompt_resigned">Ključ potpisa za %1$s je promenjen. Izaberite ponovo.</string>
+    <string name="card_prompt_relabelled">%1$s je promenio ime kartice. Izaberite ponovo.</string>
+    <string name="card_prompt_hint">Za izmenu držite OK na Podešavanjima.</string>
+    <string name="card_prompt_identity">%1$s, ključ %2$s</string>
+    <string name="card_keep_hidden">Ostavi skriveno</string>
+    <string name="card_show">Prikaži karticu</string>
+    <string name="card_not_saved">Čuvanje nije uspelo</string>
+    <string name="module_cards">Kartice modula</string>
+    <string name="no_module_cards">Nema instaliranih kartica</string>
+    <string name="card_app_name">Aplikacija %1$s</string>
+    <string name="card_state_shown">Prikazano</string>
+    <string name="card_state_over_limit">Prikazano, preko granice od 8</string>
+    <string name="card_state_hidden">Skriveno</string>
+    <string name="card_state_new">Novo</string>
+    <string name="card_state_new_key">Novi ključ</string>
+    <string name="card_state_new_label">Novo ime</string>
 </resources>

@@ -18,7 +18,8 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     private HomeDeck deck;
     private AppActions actions;
     private List<Tile> catalog=Collections.emptyList();
-    private final android.util.LruCache<String,Drawable> icons=new android.util.LruCache<>(18);
+    private final ArtworkCache icons=new ArtworkCache();
+    private final Map<String,Tile> byKey=new HashMap<>();
     private final Set<String> loading=new HashSet<>();
     private final AppActions.Host host=new AppActions.Host(){
         public List<String> visible(){
@@ -27,9 +28,12 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             return keys;
         }
         public String label(String key){
-            for(Tile app:catalog) if(app.key.equals(key))return app.label;
-            return null;
+            Tile tile=byKey.get(key);
+            return tile==null?null:tile.label;
         }
+        public boolean inCatalog(String key){return !catalogReady || byKey.containsKey(key);}
+        public boolean startupAllowed(){return catalogReady && prefs.getBoolean("ready",false);}
+        public void refreshCatalog(){refresh();}
         public void featureChanged(){deck.bind();}
         public void launch(String id){
             int index=visible().indexOf(id);
@@ -46,7 +50,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     private boolean reduced;
     private List<Tile> apps = Collections.emptyList();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private int generation;
+    private volatile int generation;
     private boolean catalogReady;
     public Features features(){return actions.features;}
     private void tryStartup(){
@@ -64,13 +68,20 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
         }
     };
     private final BroadcastReceiver packages = new BroadcastReceiver() {
-        public void onReceive(Context context, Intent intent) { refresh(); }
+        public void onReceive(Context context, Intent intent) {
+            if(Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction()) && intent.getBooleanExtra(Intent.EXTRA_REPLACING,false))return;
+            ++generation;
+            handler.removeCallbacks(reload);
+            handler.postDelayed(reload,180);
+        }
     };
 
     private String tr(String en,String ms,String id) { return DeckStyle.tr(language,en,ms,id); }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
         prefs=getSharedPreferences("home",MODE_PRIVATE);
         language=prefs.getString("language",Locale.getDefault().getLanguage());
         if (!"ms".equals(language) && !"id".equals(language)) language="en";
@@ -82,6 +93,8 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
 
     private void drawHome() {
         actions=new AppActions(this,language,host);
+        apps=new ArrayList<>(catalog);
+        actions.model.apply(apps,app->app.key);
         deck=new HomeDeck(this,new DeckStyle(look,prefs.getString(look,DeckStyle.colors(look)[0])),language,!reduced,this);
         setContentView(deck);
         deck.focusCurrent();
@@ -113,15 +126,24 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
         }
     }
 
+    private final Runnable reload=this::refresh;
     private void refresh() {
+        if(isDestroyed()||worker.isShutdown())return;
+        catalogReady=false;
+        Map<String,Tile> previous=new HashMap<>(byKey);
         int request=++generation;
         worker.execute(()->{
+            if(request!=generation)return;
             PackageManager pm=getPackageManager();
             Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
             List<Tile> found=new ArrayList<>();
             for (ResolveInfo info:pm.queryIntentActivities(query,0)) {
                 if (!info.activityInfo.exported || getPackageName().equals(info.activityInfo.packageName)) continue;
-                try {found.add(new Tile(info,pm));}
+                if(request!=generation)return;
+                String key=new ComponentName(info.activityInfo.packageName,info.activityInfo.name).flattenToString();
+                Tile cached=previous.get(key);
+                try {found.add(cached!=null && Objects.equals(cached.source,info.activityInfo.applicationInfo.sourceDir)
+                        ?cached:new Tile(info,pm));}
                 catch(android.content.res.Resources.NotFoundException ignored) {}
             }
             found.sort(Comparator.comparing(a->a.label,String.CASE_INSENSITIVE_ORDER));
@@ -135,10 +157,8 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
                 catalogReady=true;
                 if(same){tryStartup();return;}
                 catalog=found;
-                Set<String> present=new HashSet<>();
-                for(Tile item:found)present.add(item.key);
-                actions.model.retain(present);
-                actions.save();
+                byKey.clear();
+                for(Tile tile:found)byKey.put(tile.key,tile);
                 host.changed(deck.focusedKey());
                 tryStartup();
             });
@@ -147,7 +167,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
 
     public int count(){return apps.size();}
     public String key(int i){return apps.get(i).key;}
-    public boolean pinned(int i){return actions.model.pins.contains(key(i));}
+    public boolean pinned(int i){return actions.model.pinned(key(i));}
     public boolean studio(){return true;}
     public String label(int i){return apps.get(i).label;}
     public Drawable art(int i){
@@ -158,10 +178,10 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             Drawable result;
             try {result=app.activity.loadIcon(getPackageManager());}
             catch(RuntimeException unavailable){result=getPackageManager().getDefaultActivityIcon();}
-            final Drawable loaded=result;
+            final Drawable loaded=ArtworkCache.fit(result,getResources(),192);
             handler.post(()->{
                 loading.remove(token);
-                if(isDestroyed() || loaded==null)return;
+                if(isDestroyed() || loaded==null || byKey.get(app.key)!=app)return;
                 icons.put(token,loaded);
                 deck.updateIcon(app.key,loaded);
             });
@@ -219,7 +239,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
                             (panel,n)->{
                                 String layout=layouts?values[n]:look;
                                 String palette=layouts?color(layout):values[n];
-                                panel.preview(layout,palette,null,ControlPanel.name(layout)+"   /   "+ControlPanel.name(palette),notes[0]);
+                                panel.preview(layout,palette,null,ControlPanel.name(layout)+"   /   "+ControlPanel.name(palette),layouts?notes[0]:tr("Browse colours. Press OK to apply or Back to cancel.","Pilih warna. OK untuk guna, Kembali untuk batal.","Pilih warna. OK untuk terapkan, Kembali untuk batal."));
                             },n->{
                                 if(layouts)look=values[n];
                                 prefs.edit().putString(layouts?"look":look,values[n]).apply();
@@ -235,8 +255,8 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
                     settings(i);
                     break;
                 case 3: actions.features.open(()->settings(3)); break;
-                case 4: actions.manage(); break;
-                case 5: actions.restore(); break;
+                case 4: actions.manage(()->settings(4)); break;
+                case 5: actions.restore(()->settings(5)); break;
                 case 6:
                     for(String action:new String[]{Settings.ACTION_HOME_SETTINGS,Settings.ACTION_SETTINGS}) {
                         try {startActivity(new Intent(action));return;}
@@ -262,12 +282,23 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
                 .setPositiveButton(android.R.string.ok,null).show();
     }
 
+    private void back(){
+        if(!deck.back() && !moveTaskToBack(true))deck.first();
+    }
+    @Override public void onUserInteraction(){
+        super.onUserInteraction();
+        if(actions!=null)actions.features.cancelStartup();
+    }
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        icons.evictAll();
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key=event.getKeyCode();
         if (key==KeyEvent.KEYCODE_MENU || key==KeyEvent.KEYCODE_BACK || key==KeyEvent.KEYCODE_ESCAPE) {
             if (event.getAction()==KeyEvent.ACTION_UP) {
                 if (key==KeyEvent.KEYCODE_MENU) settings();
-                else if (!deck.back() && !moveTaskToBack(true)) deck.first();
+                else back();
             }
             return true;
         }
@@ -293,6 +324,9 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     }
     @Override protected void onPause() {
         ++generation;
+        catalogReady=false;
+        handler.removeCallbacks(reload);
+        actions.features.cancelStartup();
         unregisterReceiver(packages);
         handler.removeCallbacks(tick);
         super.onPause();

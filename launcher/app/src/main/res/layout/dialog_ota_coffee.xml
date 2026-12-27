@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="660dp"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -14,11 +15,11 @@
         android:gravity="center_vertical"
         android:layout_marginBottom="16dp">
 
-        <ImageView
+        <androidx.appcompat.widget.AppCompatImageView
             android:layout_width="26dp"
             android:layout_height="26dp"
             android:src="@drawable/ic_update"
-            android:tint="?attr/tnText"
+            app:tint="?attr/tnText"
             android:layout_marginEnd="10dp" />
 
         <LinearLayout
@@ -151,11 +152,11 @@
                 android:gravity="center_vertical"
                 android:layout_marginBottom="4dp">
 
-                <ImageView
+                <androidx.appcompat.widget.AppCompatImageView
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:src="@drawable/ic_coffee"
-                    android:tint="?attr/tnText"
+                    app:tint="?attr/tnText"
                     android:layout_marginEnd="6dp" />
 
                 <TextView

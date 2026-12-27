@@ -272,7 +272,6 @@ public class AppLocationManager {
                 .apply();
 
         WeatherAirQuality.clear(context);
-        HomeWeather.forget(context);
 
         // Trigger immediate sync for Weather & Prayer Times
         WeatherAirQuality.sync(context, null);

@@ -78,7 +78,10 @@ final class HomeDeck extends FrameLayout {
         status=label(this,"",16,regular,style.text,422,34,486,40);
         status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         status.setFocusable(true);
-        status.setOnClickListener(v -> host.tools());
+        status.setOnClickListener(v -> {
+            if(folderShortcut())host.features().browse(false);
+            else host.tools();
+        });
         status.setOnFocusChangeListener((v,f)-> {
             status.setTextColor(f ? style.selected : style.text);
             status.setBackground(DeckStyle.box(f ? (sea ? 0xffffffff : style.accent) :
@@ -178,6 +181,10 @@ final class HomeDeck extends FrameLayout {
         return t;
     }
 
+    private boolean folderShortcut(){
+        return library && host.features()!=null && host.features().folders();
+    }
+
     private String tr(String en,String ms,String id) { return DeckStyle.tr(lang,en,ms,id); }
 
     void update(Date now,String weather,String next) {
@@ -185,10 +192,15 @@ final class HomeDeck extends FrameLayout {
         boolean full=android.text.format.DateFormat.is24HourFormat(getContext());
         clock.setText(new SimpleDateFormat(full?"HH:mm":"h:mm",locale).format(now));
         date.setText(new SimpleDateFormat(full?"EEE, d MMMM":"a   ·   EEE, d MMMM",locale).format(now));
-        String more=host.studio()?tr("Settings","Tetapan","Pengaturan"):tr("Quick menu","Menu pantas","Menu cepat");
-        status.setText((weather.isEmpty()?"":weather+"    /    ")+more+"   ›   ");
-        if (!status.hasFocus() && style.sea) status.setBackground(DeckStyle.box(0xd9041544,px(20),0,0));
+        this.weather=weather;
+        updateStatus();
         info.setText(next);
+    }
+    private String weather="";
+    private void updateStatus(){
+        String more=folderShortcut()?host.features().folderTitle():host.studio()?tr("Settings","Tetapan","Pengaturan"):tr("Quick menu","Menu pantas","Menu cepat");
+        status.setText(more+"   ›   "+(weather.isEmpty()?"":"    /    "+weather));
+        if (!status.hasFocus() && style.sea) status.setBackground(DeckStyle.box(0xd9041544,px(20),0,0));
     }
 
     private int pageStart() { return selected/DeckNav.SIZE*DeckNav.SIZE; }
@@ -205,6 +217,7 @@ final class HomeDeck extends FrameLayout {
         selected=Math.max(0,Math.min(selected,(library?host.count():6)-1));
         Features features=host.features();
         boolean minimal=features!=null && features.minimal();
+        updateStatus();
         brand.setVisibility(minimal&&!library?INVISIBLE:VISIBLE);
         counter.setVisibility(minimal&&!library&&!empty?INVISIBLE:VISIBLE);
         brand.setText(library?tr("All apps","Semua aplikasi","Semua aplikasi"):"glass tv");
@@ -243,6 +256,8 @@ final class HomeDeck extends FrameLayout {
         names[slot].setTextColor(foreground);
         if (appIndex(slot)<0) icons[slot].setColorFilter(foreground);
         else LetterIcon.style(icons[slot],host.features()==null?0:host.features().icon(keys[slot]));
+        Drawable art=icons[slot].getDrawable();
+        if(art instanceof LetterIcon)((LetterIcon)art).focus(focused&&!style.sea,style.selected);
         if (style.sea) {
             cell.setBackground(focused?new Blade():null);
         } else {
@@ -263,7 +278,9 @@ final class HomeDeck extends FrameLayout {
         }
         int count=library?host.count():Math.min(4,host.count())+2;
         int at=library || selected<4?selected:count-6+selected;
-        String hint=library && host.count()>6 ? (style.dock?"←   →":"↑   ↓") :
+        String hint=!library && selected==5?tr("OK for settings","OK untuk tetapan","OK untuk pengaturan"):
+                !library && selected==4?tr("OK for all apps","OK untuk semua aplikasi","OK untuk semua aplikasi"):
+                library && host.count()>6 ? (style.dock?"←   →":"↑   ↓") :
                 tr("Hold OK for options","Tahan OK untuk pilihan","Tahan OK untuk opsi");
         counter.setText(String.format(Locale.ROOT,"%02d  /  %02d     ·     %s",at+1,count,hint));
     }
@@ -272,9 +289,7 @@ final class HomeDeck extends FrameLayout {
         int app=appIndex(slot);
         if (app>=0) host.open(app,cells[slot]);
         else if (slot==4 && host.count()>0) {
-            Features f=host.features();
-            if(f!=null && f.folders())f.library(this::openLibrary);
-            else openLibrary();
+            openLibrary();
         } else if (slot==5) host.settings();
         else android.widget.Toast.makeText(getContext(),tr("No TV apps installed","Tiada aplikasi TV","Belum ada aplikasi TV"),android.widget.Toast.LENGTH_SHORT).show();
     }

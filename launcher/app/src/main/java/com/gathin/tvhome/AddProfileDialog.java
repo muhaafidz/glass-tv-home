@@ -24,6 +24,9 @@ public class AddProfileDialog {
     }
 
     public static void show(Context context, OnProfileAddedListener listener) {
+        ProfileManager.authorize(context,()->showAuthorized(context,listener));
+    }
+    private static void showAuthorized(Context context, OnProfileAddedListener listener) {
         if (context == null) return;
         float density = context.getResources().getDisplayMetrics().density;
         AlertDialog.Builder builder = new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
@@ -35,14 +38,14 @@ public class AddProfileDialog {
 
         // Header
         TextView tvTitle = new TextView(context);
-        tvTitle.setText("＋ Tambah Profil Baharu");
+        tvTitle.setText(ChildModeManager.local(context,"New profile","＋ Tambah Profil Baharu","Profil baru"));
         tvTitle.setTextSize(21);
         tvTitle.setTextColor(Design.TEXT);
         tvTitle.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.BOLD);
         root.addView(tvTitle);
 
         TextView tvSub = new TextView(context);
-        tvSub.setText("Cipta profil untuk ahli keluarga atau mod kanak-kanak");
+        tvSub.setText(ChildModeManager.local(context,"Create a profile for a family member","Cipta profil untuk ahli keluarga atau mod kanak-kanak","Buat profil untuk anggota keluarga"));
         tvSub.setTextSize(13);
         tvSub.setTextColor(Design.TEXT_MUTED);
         tvSub.setPadding(0, (int) (3 * density), 0, (int) (18 * density));
@@ -50,7 +53,7 @@ public class AddProfileDialog {
 
         // Name input
         TextView tvNameLabel = new TextView(context);
-        tvNameLabel.setText("NAMA PROFIL");
+        tvNameLabel.setText(ChildModeManager.local(context,"Profile name","NAMA PROFIL","Nama profil"));
         tvNameLabel.setTextSize(11.5f);
         tvNameLabel.setTextColor(Design.ACCENT);
         tvNameLabel.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.BOLD);
@@ -77,7 +80,7 @@ public class AddProfileDialog {
 
         // Child mode checkbox
         CheckBox cbChild = new CheckBox(context);
-        cbChild.setText("Jadikan Profil Kanak-kanak (Sekat aplikasi dewasa)");
+        cbChild.setText(ChildModeManager.local(context,"Child profile • applies your app restrictions","Jadikan Profil Kanak-kanak (Sekat aplikasi dewasa)","Profil anak • gunakan pembatasan aplikasi"));
         cbChild.setTextColor(Design.TEXT);
         cbChild.setTextSize(13.5f);
         cbChild.setPadding((int) (6 * density), 0, 0, (int) (18 * density));
@@ -89,12 +92,12 @@ public class AddProfileDialog {
         actionsRow.setGravity(Gravity.END);
 
         Button btnCancel = new Button(context, null, android.R.attr.borderlessButtonStyle);
-        btnCancel.setText("Batal");
+        btnCancel.setText(ChildModeManager.local(context,"Cancel","Batal","Batal"));
         btnCancel.setTextColor(Design.TEXT_MUTED);
         actionsRow.addView(btnCancel);
 
         Button btnAdd = new Button(context);
-        btnAdd.setText("Tambah Profil");
+        btnAdd.setText(ChildModeManager.local(context,"Add profile","Tambah Profil","Tambah profil"));
         btnAdd.setTextColor(Design.TEXT);
         btnAdd.setTextSize(13.5f);
         btnAdd.setBackgroundResource(R.drawable.bg_dialog_btn);
@@ -111,11 +114,11 @@ public class AddProfileDialog {
         btnAdd.setOnClickListener(v -> {
             String name = etName.getText().toString().trim();
             if (name.isEmpty()) {
-                Toast.makeText(context, "Sila masukkan nama profil", Toast.LENGTH_SHORT).show();
+                Toast.makeText(context, ChildModeManager.local(context,"Enter a profile name","Sila masukkan nama profil","Masukkan nama profil"), Toast.LENGTH_SHORT).show();
                 return;
             }
             ProfileManager.UserProfile p = ProfileManager.addProfile(context, name, cbChild.isChecked());
-            Toast.makeText(context, "✨ Profil " + name + " berjaya ditambah!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, ChildModeManager.local(context,"Profile added","Profil ditambah","Profil ditambahkan"), Toast.LENGTH_SHORT).show();
             dialog.dismiss();
             if (listener != null) listener.onProfileAdded(p);
         });

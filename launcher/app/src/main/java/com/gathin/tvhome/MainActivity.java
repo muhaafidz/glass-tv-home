@@ -222,7 +222,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private View ayahBlock;
     private View prayerBlock;
     private boolean ayahRunning;
-    private boolean homeWeatherRunning;
     private boolean shamsi;
     private String vpnApp;
     private boolean glassShown;
@@ -252,6 +251,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void launch(String key){
                 adapter.launchAt(adapter.positionOf(key),deck!=null?deck:grid);
             }
+            public boolean inCatalog(String key){
+                return catalog==null || catalog.components.contains(key);
+            }
+            public boolean startupAllowed(){return !ChildModeManager.isChildModeEnabled(MainActivity.this) && !settingUp();}
+            public void refreshCatalog(){reloadApps(false);}
             public void featureChanged(){
                 applyMinimal();
                 if(deck!=null)deck.bind();
@@ -272,6 +276,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void applyMinimal(){
+        TextView folders=findViewById(R.id.btnFolders);
+        folders.setVisibility(hasFolders()?View.VISIBLE:View.GONE);
+        folders.setText(actions.features.folderTitle());
+        folders.setOnClickListener(v->openFolders());
         View hint=findViewById(R.id.sorotHint);
         boolean minimal=actions.features.minimal();
         if(hint!=null)hint.setVisibility(minimal?View.GONE:View.VISIBLE);
@@ -308,11 +316,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         GlassApplication.setOnline(this,enabled);
         if(enabled){
             updateWeatherAqi();
-            WeatherAirQuality.syncIfDue(this,this::updateWeatherAqi);
+            WeatherAirQuality.syncIfDue(this,this::refreshWeather);
             PrayerTimes.syncIfDue(this,this::updatePrayerTimes);
             updateIslamicShelf();
         } else {
             handler.removeCallbacks(updateCheck);
+            updateWeatherAqi();
+            if(deck!=null)updateDeckStatus();
             if(uploadServer!=null){uploadServer.stop(); uploadServer=null;}
         }
     }
@@ -326,7 +336,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     GlassApplication.setOnline(this,online);
                     AppLanguage.setLanguage(this, lang);
                     WeeklyAyah.clearCache(this);
-                    HomeWeather.forget(this);
                     WeeklyAyah.setEnglish(this, "en".equals(lang));
                     Tenang.setLook(this, look);
                     DevicePerformance.setOptimizationOverride(this, reduce);
@@ -351,7 +360,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void open(int i, View source) { adapter.launchAt(i, source); }
             public String key(int i){return adapter.keyAt(i);}
             public Features features(){return actions.features;}
-            public boolean pinned(int i){return actions.model.pins.contains(key(i));}
+            public boolean pinned(int i){return actions.model.pinned(key(i));}
             public void pin(int i){appOptions(key(i));}
             public void settings() { showSettingsPopup(); }
             public void tools() { deckTools(); }
@@ -400,6 +409,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (alert != null && alert.active && !alert.title.isEmpty() && (alert.timestamp==0 || alert.timestamp>dismissed))
                 weather = "⚠  " + alert.title;
         }
+        if(!GlassApplication.online() && !weather.isEmpty())weather=getString(R.string.offline)+" · "+weather;
         deck.update(new java.util.Date(), weather, next);
     }
     private boolean focusLayout;
@@ -415,7 +425,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Grid rows left showing under the dock (config rows_below_dock). */
     private int rowsBelowDockSetting;
     /** The longest Home holds its first frame while it puts itself together (see holdFirstFrame). */
-    private static final long FIRST_FRAME_WAIT_MS = 1200;
+    private static final long FIRST_FRAME_WAIT_MS = 350;
     private static final long RETURN_SETTLE_MS = 6000;
     /** True while Home rebuilds on return; focus passes through the pills then and must not light them. */
     private boolean resuming;
@@ -497,7 +507,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // Updates send REMOVED followed by ADDED; keep the tile until the new APK is ready.
             if (Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())
                     && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
-            reloadApps(false);
+            handler.removeCallbacks(packageRefresh);
+            handler.postDelayed(packageRefresh,180);
         }
     };
     private final Runnable minuteTick = new Runnable() {
@@ -508,8 +519,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             updateDateAndPeriod();
             updateWifiLabel();
             updateWeatherAqi();
-            WeatherAirQuality.syncIfDue(MainActivity.this, MainActivity.this::updateWeatherAqi);
-            updateIslamicShelf();
+            WeatherAirQuality.syncIfDue(MainActivity.this, MainActivity.this::refreshWeather);
             checkInactivity();
             handler.postDelayed(this, MINUTE_MS);
             paletteCheck(false);
@@ -569,6 +579,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
 
         Config cfg = Config.load(this);
+        if(adapter!=null)adapter.close();
         adapter = new AppAdapter(this, this, COLUMNS, cfg);
         createActions();
         if (grid != null) {
@@ -576,6 +587,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
 
         reloadTiles();
+        reloadApps(false);
         parkDock();
 
         root.post(() -> {
@@ -686,7 +698,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!launch.contains("setup_v8")) launch.edit().putBoolean("setup_v8",!launch.getAll().isEmpty()).apply();
         if (Math.abs(launch.getLong("boot_at", 0) - bootAt) < 60_000) tilesAnimatedOnce = true;
         else launch.edit().putLong("boot_at", bootAt).apply();
-        ensureSystemScreensaverAndSleepSettings();
         root.setBackgroundColor(cfg.backgroundColor != 0 ? cfg.backgroundColor : Design.BG1);
         config = cfg;
         wallpapers = cfg.wallpapers;
@@ -778,7 +789,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         setupWeatherWarningPill();
         updateWeatherAqi();
-        WeatherAirQuality.syncIfDue(this, this::updateWeatherAqi);
+        WeatherAirQuality.syncIfDue(this, this::refreshWeather);
 
         // Now Playing Widget Card (matching bravia-glass-tv UI)
         nowPlayingCard = findViewById(R.id.nowPlayingCard);
@@ -1026,7 +1037,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         // The grid only shows the shape on the tray.
         glider.addCompanion(grid, tray.area);
-        for (int id : new int[]{R.id.btnInputs, R.id.btnWifi, R.id.btnAssistant, R.id.btnCandyBox, R.id.btnSettings}) {
+        for (int id : new int[]{R.id.btnFolders, R.id.btnInputs, R.id.btnWifi, R.id.btnAssistant, R.id.btnCandyBox, R.id.btnSettings}) {
             View pill = findViewById(id);
             if (pill == null) continue;
             pill.setBackgroundResource(R.drawable.pill_bg);
@@ -1063,6 +1074,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             grid.setLayoutAnimation(new LayoutAnimationController(
                     AnimationUtils.loadAnimation(this, enterAnim), enterDelay));
         }
+        if(adapter!=null)adapter.close();
         adapter = new AppAdapter(this, this, COLUMNS, cfg);
         createActions();
         grid.setAdapter(adapter);
@@ -1195,6 +1207,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     }
                 }
                 if (v.getId() == R.id.btnInputs || (v.getId() == R.id.btnWifi && (btnInputs == null || btnInputs.getVisibility() != View.VISIBLE))) {
+                    if(hasFolders() && findViewById(R.id.btnFolders).isShown()){
+                        findViewById(R.id.btnFolders).requestFocus();
+                        return true;
+                    }
                     if (weatherAirQualityView != null && weatherAirQualityView.getVisibility() == View.VISIBLE) {
                         weatherAirQualityView.requestFocus();
                         return true;
@@ -1242,6 +1258,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             return false;
         };
+        findViewById(R.id.btnFolders).setOnKeyListener(pillKeys);
         if (btnInputs != null) btnInputs.setOnKeyListener(pillKeys);
         if (btnWifi != null) btnWifi.setOnKeyListener(pillKeys);
         if (btnAssistant != null) btnAssistant.setOnKeyListener(pillKeys);
@@ -1746,8 +1763,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         updateDateAndPeriod();
         updateWifiLabel();
         updateWeatherAqi();
-        WeatherAirQuality.syncIfDue(this, this::updateWeatherAqi);
-        updateIslamicShelf();
+        WeatherAirQuality.syncIfDue(this, this::refreshWeather);
         updateInputsButton();
         updateSettingsBadge();
         handler.postDelayed(updateCheck, 1500);
@@ -1755,11 +1771,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String zoneCode = (chosenPlace != null) ? chosenPlace.code : "WLY01";
         Azan.schedule(this, zoneCode);
         Azan.fetch(this);
-        NowPlayingManager.updateCurrentMedia(this);
+        if(deck==null)NowPlayingManager.updateCurrentMedia(this);
         startWallpaperRotation();
         handler.postDelayed(minuteTick, MINUTE_MS);
         handler.removeCallbacks(nowPlayingPoll);
-        handler.postDelayed(nowPlayingPoll, 2000);
+        if(deck==null)handler.postDelayed(nowPlayingPoll, 2000);
         handler.removeCallbacks(cacheClean);
         handler.postDelayed(cacheClean, CacheCleaner.IDLE_MS);
         if (weatherOverlayView != null && weatherOverlayView.getVisibility() == View.VISIBLE) {
@@ -1769,7 +1785,48 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Rebuilds the tiles (and the module cards), then puts focus back where it was. */
-    private void reloadApps(boolean animate) {
+    private final java.util.concurrent.ExecutorService discovery=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile int catalogRequest;
+    private AppAdapter.Catalog catalog;
+    private final Runnable packageRefresh=()->reloadApps(false);
+    void artReady(AppAdapter source,int pos,String key,android.graphics.drawable.Drawable image){
+        if(adapter!=source || isDestroyed())return;
+        if(deck!=null)deck.updateIcon(key,image);
+        else adapter.notifyItemChanged(pos);
+    }
+    private void reloadApps(boolean animate){
+        final int request=++catalogRequest;
+        final AppAdapter source=adapter;
+        if(animate && catalog!=null)finishReload(true);
+        discovery.execute(()->{
+            if(request!=catalogRequest)return;
+            AppAdapter.Catalog result;
+            try{result=source.discover();}
+            catch(RuntimeException unavailable){
+                android.util.Log.w("TvHome","Catalog unavailable",unavailable);
+                handler.post(()->{
+                    if(request==catalogRequest && !isDestroyed())resuming=false;
+                });
+                return;
+            }
+            List<Cards.Card> discovered=moduleCards?CardFeature.run(
+                    ()->Cards.discover(this,hiddenApps,Cards.load(Cards.storeFile(this))),Collections.emptyList()):Collections.emptyList();
+            handler.post(()->{
+                if(request!=catalogRequest || isDestroyed() || adapter!=source)return;
+                boolean first=catalog==null;
+                catalog=result;
+                cards=discovered;
+                finishReload(first && (animate||resuming));
+                tryStartup();
+            });
+        });
+    }
+    private void tryStartup(){
+        if(catalog!=null && actions!=null)actions.features.tryStartup(
+                getSharedPreferences("launch",MODE_PRIVATE).getBoolean("setup_v8",false) && !settingUp(),
+                ChildModeManager.isChildModeEnabled(this));
+    }
+    private void finishReload(boolean animate) {
         // Capture the app before rebinding can move focus and overwrite its key.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
@@ -1820,8 +1877,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
         final List<Cards.Card> none = Collections.emptyList();
-        cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps, Cards.load(Cards.storeFile(this))), none) : none;
-        boolean rebuilt = adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none));
+        if(catalog==null)return false;
+        boolean rebuilt = adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none),catalog);
         if (rebuilt && deck != null) deck.restore(deck.focusedKey());
         if (rebuilt && lautanList != null) lautanList.rebuild(adapter, lautanShortcuts());
         lastFocusedKey = returnKey;
@@ -1850,6 +1907,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        if(actions!=null)actions.features.cancelStartup();
         handler.removeCallbacks(updateCheck);
         if (ambientView != null) ambientView.stop();
         if (prayerUi != null) prayerUi.pause();   // nothing animates while another app is in front
@@ -1863,6 +1921,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 }
             }
         }
+        ++catalogRequest;
+        handler.removeCallbacks(packageRefresh);
         unregisterReceiver(packageReceiver);
         handler.removeCallbacks(minuteTick);
         handler.removeCallbacks(wallTick);
@@ -1881,9 +1941,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && deck != null) updateDeckStatus();
-        if(hasFocus && actions!=null)actions.features.tryStartup(
-                getSharedPreferences("launch",MODE_PRIVATE).getBoolean("setup_v8",false) && !settingUp(),
-                ChildModeManager.isChildModeEnabled(this));
+        if(hasFocus)tryStartup();
         if (hasFocus) showCardPrompt();
         // The canvas drifts only while Home itself has focus: a dialog, menu or app over it pauses it.
         if (hasFocus) paletteCheck(false);   // e.g. the theme was changed in Settings, now closed
@@ -1900,10 +1958,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if(adapter!=null)adapter.trim();
     }
 
     @Override
     protected void onDestroy() {
+        discovery.shutdownNow();
+        if(adapter!=null)adapter.close();
         if (settingUp()) welcome.dismiss();
         super.onDestroy();
         if (warningChip != null) warningChip.pause();
@@ -2208,7 +2269,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private boolean isTopPill(View v) {
         int id = v.getId();
-        return id == R.id.btnInputs || id == R.id.btnWifi || id == R.id.btnAssistant || id == R.id.btnCandyBox || id == R.id.btnSettings;
+        return id == R.id.btnFolders || id == R.id.btnInputs || id == R.id.btnWifi || id == R.id.btnAssistant || id == R.id.btnCandyBox || id == R.id.btnSettings;
     }
 
     /** True when the information rail is enabled and its prayer side can take focus. */
@@ -2697,6 +2758,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
+        if(actions!=null)actions.features.cancelStartup();
         lastUserInteraction = android.os.SystemClock.elapsedRealtime();
     }
 
@@ -2925,42 +2987,29 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    private void updateWeatherAqi() {
-        HomeWeather.Line last = HomeWeather.last(this);
-        if (last != null) {
-            showHomeWeather(last);
-        } else if (weatherAirQualityView != null) {
-            weatherAirQualityView.setText(WeatherAirQuality.getFormatted(this));
-        }
-        updateWeatherWarning();
-        updateHomeWeather();
+    private void refreshWeather(){
+        if(isDestroyed())return;
+        updateWeatherAqi();
+        if(deck!=null)updateDeckStatus();
     }
 
-    private void updateHomeWeather() {
-        if(!GlassApplication.online())return;
-        if ((!isWeatherWidgetEnabled() && deck!=null) || weatherAirQualityView == null || homeWeatherRunning || !HomeWeather.due(this)) return;
-        homeWeatherRunning = true;
-        Location.Zone zone = Location.chosen(this);
-        final double lat = (zone != null) ? zone.lat : 3.1412;
-        final double lon = (zone != null) ? zone.lon : 101.6865;
-        new Thread(() -> {
-            HomeWeather.Line line = HomeWeather.refresh(getApplicationContext(), lat, lon);
-            handler.post(() -> {
-                homeWeatherRunning = false;
-                if (!isDestroyed()) showHomeWeather(line!=null?line:HomeWeather.last(this));
-            });
-        }, "home-weather").start();
+    private void updateWeatherAqi() {
+        if(deck==null)showHomeWeather(HomeWeather.last(this));
+        updateWeatherWarning();
     }
 
     private void showHomeWeather(HomeWeather.Line line) {
-        if (deck != null) { updateDeckStatus(); return; }
+        if (deck != null) return;
         if (weatherAirQualityView == null || !isWeatherWidgetEnabled()) return;
         if (line == null) {
             statusChips.setPlain(WeatherAirQuality.getFormatted(this));
             return;
         }
+        if(line.weather.isEmpty() && line.api.isEmpty()){
+            String label=GlassApplication.online()?"—":getString(R.string.offline);
+            line=new HomeWeather.Line(label,"",0,0);
+        }
         statusChips.set(line);
-        updateWeatherWarning();
     }
 
     private void setupWeatherWarningPill() {
@@ -3143,13 +3192,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (detailsView != null) {
             detailsView.setText(!alert.details.isEmpty() ? alert.details : "Tiada butiran lanjut dicatatkan.");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                detailsView.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
+                detailsView.setJustificationMode(android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD);
             }
         }
         if (instructionView != null) {
             instructionView.setText(!alert.instruction.isEmpty() ? alert.instruction : "Sila ambil langkah berjaga-jaga.");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                instructionView.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
+                instructionView.setJustificationMode(android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD);
             }
         }
 
@@ -3215,7 +3264,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     void updateIslamicShelf() {
-        if (deck != null) updateDeckStatus();
+        if(deck!=null){
+            updateDeckStatus();
+            if(isIslamicShelfEnabled() && WeeklyAyah.shown(this)){
+                if(MinbarManager.getDisplayMode(this)==MinbarManager.MODE_MINBAR){
+                    if(GlassApplication.online())MinbarManager.refreshIfDue(this,()->{});
+                }else updateAyah();
+            }
+            return;
+        }
         if (islamicShelf == null) return;
         if (arrangement.prayerStrip()) {
             findViewById(R.id.prayerStrip).setVisibility(isIslamicShelfEnabled() ? View.VISIBLE : View.GONE);
@@ -3314,7 +3371,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             WeeklyAyah.Ayah a = WeeklyAyah.refresh(getApplicationContext());
             handler.post(() -> {
                 ayahRunning = false;
-                if (a != null && !isDestroyed() && MinbarManager.getDisplayMode(MainActivity.this) != MinbarManager.MODE_MINBAR) {
+                if (a != null && deck==null && !isDestroyed() && MinbarManager.getDisplayMode(MainActivity.this) != MinbarManager.MODE_MINBAR) {
                     showAyah(a);
                 }
             });
@@ -3376,7 +3433,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         TextView bodyView = dialog.findViewById(R.id.dlgDetailBody);
 
         if (bodyView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            bodyView.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
+            bodyView.setJustificationMode(android.graphics.text.LineBreaker.JUSTIFICATION_MODE_INTER_WORD);
         }
 
         int mode = MinbarManager.getDisplayMode(this);
@@ -3840,52 +3897,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         ModernSettingsDialog.show(this);
     }
 
-    void showSoundEffectsDialog() {
-        final String[] soundOptions = new String[]{
-                "🎮 PlayStation 5 (Lalai / Default Chime)",
-                "🕹️ Nintendo Switch (Click & Snap Pop)",
-                "🟩 Xbox Series X/S (Warm Harmonic Chime)",
-                "🔇 Matikan Bunyi (Off / Muted)"
-        };
-
-        final String[] soundKeys = new String[]{
-                SoundEffects.THEME_PS5,
-                SoundEffects.THEME_SWITCH,
-                SoundEffects.THEME_XBOX,
-                SoundEffects.THEME_OFF
-        };
-
-        String currentTheme = SoundEffects.getActiveTheme(this);
-        int selectedIndex = 0;
-        for (int i = 0; i < soundKeys.length; i++) {
-            if (soundKeys[i].equalsIgnoreCase(currentTheme)) {
-                selectedIndex = i;
-                break;
-            }
-        }
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.Theme_TvHome_GlassDialog);
-        builder.setTitle("🔊 Pilih Kesan Bunyi (Sound Effects)");
-        builder.setSingleChoiceItems(soundOptions, selectedIndex, (dialog, which) -> {
-            dialog.dismiss();
-            String chosenKey = soundKeys[which];
-            SoundEffects.setTheme(MainActivity.this, chosenKey);
-            String displayName = SoundEffects.getThemeDisplayName(chosenKey);
-
-            if (SoundEffects.THEME_OFF.equalsIgnoreCase(chosenKey)) {
-                Toast.makeText(MainActivity.this, "🔇 Kesan Bunyi Dimatikan", Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(MainActivity.this, "🔊 Kesan Bunyi: " + displayName, Toast.LENGTH_SHORT).show();
-                // Play sample of the selected theme
-                handler.postDelayed(() -> SoundEffects.playSelect(), 120);
-            }
-        });
-        builder.setNegativeButton("Tutup / Cancel", (dialog, which) -> dialog.dismiss());
-        AlertDialog dialog = builder.create();
-        dialog.show();
-        styleGlassDialog(dialog);
-    }
-
     void showLanguageDialog() {
         SoundEffects.playSelect();
         final String[] langOptions = new String[]{
@@ -3916,13 +3927,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             AppLanguage.setLanguage(MainActivity.this, chosenLang);
             WeeklyAyah.setEnglish(MainActivity.this, AppLanguage.LANG_EN.equals(chosenLang));
             WeeklyAyah.clearCache(MainActivity.this);
-            HomeWeather.forget(MainActivity.this);
             showHomeWeather(HomeWeather.last(MainActivity.this));
-            updateHomeWeather();
+            WeatherAirQuality.syncIfDue(this,this::refreshWeather);
             updateIslamicShelf();
             updateDateAndPeriod();
             Toast.makeText(MainActivity.this, AppLanguage.strLanguageChangedToast(MainActivity.this, chosenLang), Toast.LENGTH_SHORT).show();
-            if (deck != null) recreate();
+            recreate();
         });
         builder.setNegativeButton(AppLanguage.strClose(this), (dialog, which) -> dialog.dismiss());
         AlertDialog dialog = builder.create();
@@ -5942,49 +5952,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    private void ensureSystemScreensaverAndSleepSettings() {
-        new Thread(() -> {
-            try {
-                android.content.ContentResolver cr = getContentResolver();
-                // 10 minutes idle -> screensaver (600,000 ms)
-                android.provider.Settings.System.putInt(cr, "screen_off_timeout", 600000);
-                // 2 hours after screensaver -> TV off (10m + 2h = 7,800,000 ms)
-                android.provider.Settings.Secure.putInt(cr, "sleep_timeout", 7800000);
-                android.provider.Settings.Secure.putInt(cr, "screensaver_enabled", 1);
-                android.provider.Settings.Secure.putString(cr, "screensaver_components", "com.gathin.tvhome/.ClockDream");
-
-                // Auto-enable HomeKeyService for system actions (restart, sleep, force-stop)
-                String enabledServices = android.provider.Settings.Secure.getString(cr, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-                String myService = getPackageName() + "/" + HomeKeyService.class.getName();
-                if (enabledServices == null || !enabledServices.contains(myService)) {
-                    String newServices = enabledServices == null || enabledServices.isEmpty() ? myService : enabledServices + ":" + myService;
-                    android.provider.Settings.Secure.putString(cr, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, newServices);
-                    android.provider.Settings.Secure.putInt(cr, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 1);
-                }
-
-                // Auto-enable MediaNotificationListener for Now Playing media widget
-                String enabledListeners = android.provider.Settings.Secure.getString(cr, "enabled_notification_listeners");
-                String myListener = getPackageName() + "/" + MediaNotificationListener.class.getName();
-                if (enabledListeners == null || !enabledListeners.contains(myListener)) {
-                    String newListeners = enabledListeners == null || enabledListeners.isEmpty() ? myListener : enabledListeners + ":" + myListener;
-                    try {
-                        android.provider.Settings.Secure.putString(cr, "enabled_notification_listeners", newListeners);
-                    } catch (Exception ignored) {}
-                }
-                try {
-                    Runtime.getRuntime().exec(new String[]{"cmd", "notification", "allow_listener", myListener, "0"});
-                } catch (Exception ignored) {}
-            } catch (Exception ignored) {
-            }
-        }, "system-timeout-sync").start();
-    }
-
-
     /**
      * China-market MIUI TV firmware answers no standard Settings intents at all; open Xiaomi's own
      * settings app (com.xiaomi.mitv.settings) there, so the Settings and Wi-Fi pills keep working.
      * On firmware with a standard settings handler the behaviour is unchanged.
      */
+    void deviceOption(String action){
+        open(systemIntent(action));
+    }
+
     private Intent systemIntent(String standardAction) {
         Intent i = new Intent(standardAction);
         if (i.resolveActivity(getPackageManager()) != null) return i;
@@ -6436,7 +6412,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             Toast.makeText(this, R.string.card_not_saved, Toast.LENGTH_SHORT).show();
             promptsPaused = true;
         }
-        reloadTiles();
+        reloadApps(false);
     }
 
     /** Dropdown under the Settings pill (hold OK): every discovered card, its package and key; OK toggles Shown and Hidden. */

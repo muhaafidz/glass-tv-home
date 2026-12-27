@@ -50,6 +50,7 @@ import java.util.Set;
  */
 public final class ModernSettingsDialog {
 
+    private static final int TAB_FEATURES = 9;
     private static final int TAB_APPS = 4;
     private static final int TAB_PROFILE = 0;
     private static final int TAB_HOME_SCREEN = 1;
@@ -246,6 +247,7 @@ public final class ModernSettingsDialog {
 
         List<NavItem> navItems = new ArrayList<>();
         navItems.add(new NavItem(TAB_APPEARANCE, copy(activity, "Appearance", "Penampilan", "Tampilan"), R.drawable.ic_appearance, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_FEATURES, copy(activity,"Features","Ciri pilihan","Fitur"), R.drawable.glass_controls, Design.SURFACE_RAISED));
         navItems.add(new NavItem(TAB_APPS, copy(activity, "My apps", "Aplikasi saya", "Aplikasi saya"), R.drawable.glass_library, Design.SURFACE_RAISED));
         navItems.add(new NavItem(TAB_HOME_SCREEN, copy(activity, "Preferences", "Pilihan", "Preferensi"), R.drawable.ic_home_screen, Design.SURFACE_RAISED));
         navItems.add(new NavItem(TAB_PRAYER, copy(activity, "Local services", "Servis tempatan", "Layanan lokal"), R.drawable.ic_screen_weather, Design.SURFACE_RAISED));
@@ -404,6 +406,7 @@ public final class ModernSettingsDialog {
                 SoundEffects.playSelect();
                 activeSidebarView[0] = row;
                 activeTab[0] = item.tabId;
+                if(item.tabId==TAB_FEATURES){activity.showFeatures(()->renderRightPane[0].run());return;}
                 updateSidebarSelection.run();
                 flushTab[0].run();
                 focusRightPane(rightContent);
@@ -534,12 +537,12 @@ public final class ModernSettingsDialog {
 
                 editNameCard.setOnClickListener(v -> {
                     SoundEffects.playSelect();
-                    showEditNameDialog(activity, density, outfit, newName -> {
+                    ProfileManager.authorize(activity,()->showEditNameDialog(activity, density, outfit, newName -> {
                         ProfileManager.setProfileName(activity, newName);
                         tvCurName.setText(newName);
                         tvProfileName.setText(newName);
                         if (renderRightPane[0] != null) renderRightPane[0].run();
-                    });
+                    }));
                 });
 
                 LinearLayout.LayoutParams encLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -637,21 +640,14 @@ public final class ModernSettingsDialog {
                             AlertDialog.Builder ob = new AlertDialog.Builder(activity, R.style.Theme_TvHome_GlassDialog);
                             ob.setTitle("Pengguna: " + p.name);
                             String[] opts = allProfiles.size() > 1 
-                                    ? new String[]{"✨ Tukar ke Profil Ini", "⚙️ Urus Profil & Avatar", "🗑️ Padam Pengguna"} 
-                                    : new String[]{"✨ Tukar ke Profil Ini", "⚙️ Urus Profil & Avatar"};
+                                    ? new String[]{copy(activity,"Switch to this profile","✨ Tukar ke Profil Ini","Beralih ke profil ini"), copy(activity,"Edit profile and avatar","⚙️ Urus Profil & Avatar","Ubah profil dan avatar"), copy(activity,"Delete profile","🗑️ Padam Pengguna","Hapus profil")}
+                                    : new String[]{copy(activity,"Switch to this profile","✨ Tukar ke Profil Ini","Beralih ke profil ini"), copy(activity,"Edit profile and avatar","⚙️ Urus Profil & Avatar","Ubah profil dan avatar")};
                             ob.setItems(opts, (d, which) -> {
                                 if (which == 0) {
-                                    if (p.isChild && !ChildModeManager.enrolled(activity)) {
-                                        showChangePinDialog(activity, density, outfit);
-                                        return;
-                                    }
-                                    ProfileManager.setActiveProfile(activity, p.id);
-                                    if (p.isChild) ChildModeManager.setChildModeEnabled(activity, true);
-                                    activity.reloadTiles();
-                                    activity.updateTopBarUserIcon();
-                                    updateSidebarSelection.run();
-                                    if (renderRightPane[0] != null) renderRightPane[0].run();
-                                    Toast.makeText(activity, "✨ Bertukar ke profil: " + p.name, Toast.LENGTH_SHORT).show();
+                                    ProfileManager.switchTo(activity,p,()->{
+                                        updateSidebarSelection.run();
+                                        refresh.run();
+                                    });
                                 } else if (which == 1) {
                                     ProfileSettingsDialog.show(activity, p, () -> {
                                         updateSidebarSelection.run();
@@ -659,10 +655,16 @@ public final class ModernSettingsDialog {
                                         activity.updateTopBarUserIcon();
                                     });
                                 } else if (which == 2) {
-                                    ProfileManager.deleteProfile(activity, p.id);
-                                    updateSidebarSelection.run();
-                                    if (renderRightPane[0] != null) renderRightPane[0].run();
-                                    Toast.makeText(activity, "🗑️ Profil dipadam", Toast.LENGTH_SHORT).show();
+                                    ProfileManager.authorize(activity,()->new android.app.AlertDialog.Builder(activity)
+                                            .setTitle(opts[2]).setMessage(p.name)
+                                            .setNegativeButton(android.R.string.cancel,null)
+                                            .setPositiveButton(android.R.string.ok,(confirm,index)->{
+                                        if(ProfileManager.deleteProfile(activity,p.id)){
+                                            activity.reloadTiles();
+                                            updateSidebarSelection.run();
+                                            refresh.run();
+                                        }
+                                    }).show());
                                 }
                             });
                             ob.show();
@@ -750,11 +752,15 @@ public final class ModernSettingsDialog {
                 rightContent.addView(buildCardRow(activity, density, outfit,
                         copy(activity, "Run setup again", "Ulang persediaan", "Ulang pengaturan"),
                         null, () -> { dismissCurrent(); activity.showWelcome(); }));
-            } else if (tab == TAB_APPS) {
+            } else if (tab == TAB_FEATURES) {
                 rightContent.addView(buildCardRow(activity,density,outfit,
                         copy(activity,"Features","Ciri pilihan","Fitur"),
                         copy(activity,"Minimal mode, folders, icons and startup app","Mod minimal, folder, ikon dan aplikasi mula","Mode minimal, folder, ikon dan aplikasi awal"),
                         ()->activity.showFeatures(refresh)));
+                rightContent.addView(buildInfoCard(activity,density,outfit,
+                        copy(activity,"Shared across profiles","Dikongsi antara profil","Dibagikan antarprofil"),
+                        copy(activity,"These choices apply to every layout on this TV.","Pilihan ini untuk semua susun atur TV.","Pilihan ini berlaku untuk semua tata letak TV.")));
+            } else if (tab == TAB_APPS) {
                 if(activity.hasFolders())rightContent.addView(buildCardRow(activity,density,outfit,
                         copy(activity,"Folders","Folder","Folder"),null,activity::openFolders));
                 rightContent.addView(buildCardRow(activity, density, outfit,
@@ -774,8 +780,10 @@ public final class ModernSettingsDialog {
                             copy(activity, "Apps per row", "Aplikasi sebaris", "Aplikasi per baris"), null,
                             String.valueOf(activity.getDockColumns()), () -> activity.showDockColumnsDialog(refresh)));
                 }
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        copy(activity, "Navigation sounds", "Bunyi navigasi", "Suara navigasi"), null, activity::showSoundEffectsDialog));
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        copy(activity, "Navigation sounds", "Bunyi navigasi", "Suara navigasi"),
+                        copy(activity,"Uses TV sound effects","Guna bunyi sistem TV","Gunakan suara sistem TV"),
+                        SoundEffects.enabled(),value->SoundEffects.setEnabled(activity,value)));
                 rightContent.addView(buildCardRow(activity, density, outfit,
                         copy(activity, "Preview screensaver", "Pratonton jam skrin", "Pratinjau jam layar"), null, () -> {
                             dismissCurrent();
@@ -859,6 +867,14 @@ public final class ModernSettingsDialog {
                             }
                         }));
 
+                rightContent.addView(buildCardRow(activity,density,outfit,
+                        copy(activity,"Screensaver","Penjimat skrin","Pelindung layar"),
+                        copy(activity,"Choose in TV settings","Pilih dalam tetapan TV","Pilih di pengaturan TV"),
+                        ()->activity.deviceOption(Settings.ACTION_DREAM_SETTINGS)));
+                rightContent.addView(buildCardRow(activity,density,outfit,
+                        copy(activity,"Notification access","Akses pemberitahuan","Akses notifikasi"),
+                        copy(activity,"Optional for Now Playing. Allows reading notifications.","Pilihan untuk media. Boleh membaca pemberitahuan.","Opsional untuk media. Dapat membaca notifikasi."),
+                        ()->activity.deviceOption(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
             } else if (tab == TAB_CHILD_MODE) {
 
                 boolean isChildOn = ChildModeManager.isChildModeEnabled(activity);
@@ -874,7 +890,7 @@ public final class ModernSettingsDialog {
                                 showChangePinDialog(activity, density, outfit);
                                 return;
                             }
-                            ChildModeManager.promptPin(activity, "Sahkan PIN Keselamatan", "Masukkan PIN 4-digit untuk menukar mod ini", new ChildModeManager.PinCallback() {
+                            ChildModeManager.promptPin(activity, null, null, new ChildModeManager.PinCallback() {
                                 @Override
                                 public void onSuccess() {
                                     ChildModeManager.setChildModeEnabled(activity, isChecked);
@@ -1397,7 +1413,7 @@ public final class ModernSettingsDialog {
             showChangePinDialog(activity, density, font);
             return;
         }
-        ChildModeManager.promptPin(activity, "Sahkan PIN", null, new ChildModeManager.PinCallback() {
+        ChildModeManager.promptPin(activity, null, null, new ChildModeManager.PinCallback() {
             public void onSuccess() { openAppLockPicker(activity, density, font, isHideMode, afterEdit); }
             public void onCancelled() {}
         });

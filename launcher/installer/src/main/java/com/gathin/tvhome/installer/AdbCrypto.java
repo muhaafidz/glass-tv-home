@@ -17,7 +17,7 @@ import java.security.PrivateKey;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
-import java.util.Base64;
+import android.util.Base64;
 
 /**
  * Manages clean, device-specific RSA keys for Wireless ADB installation.
@@ -74,7 +74,7 @@ public final class AdbCrypto {
 
             // Convert public key to ADB struct & save
             byte[] adbWire = convertToAdbPublicKey(pubKey);
-            String b64 = Base64.getEncoder().encodeToString(adbWire);
+            String b64 = Base64.encodeToString(adbWire, Base64.NO_WRAP);
             String identifier = getCleanDeviceIdentifier();
             String fullPubString = b64 + " GlassTV@" + identifier;
 

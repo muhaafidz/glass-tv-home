@@ -31,6 +31,9 @@ public class ProfileSettingsDialog {
     }
 
     public static void show(Context context, ProfileManager.UserProfile profile, OnProfileSavedListener listener) {
+        ProfileManager.authorize(context,()->showAuthorized(context,profile,listener));
+    }
+    private static void showAuthorized(Context context, ProfileManager.UserProfile profile, OnProfileSavedListener listener) {
         if (context == null || profile == null) return;
         float density = context.getResources().getDisplayMetrics().density;
         AlertDialog.Builder builder = new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
@@ -49,14 +52,14 @@ public class ProfileSettingsDialog {
 
         // Header
         TextView tvTitle = new TextView(context);
-        tvTitle.setText("⚙️ Tetapan Profil: " + profile.name);
+        tvTitle.setText(ChildModeManager.local(context,"Profile • ","⚙️ Tetapan Profil: ","Profil • ") + profile.name);
         tvTitle.setTextSize(20);
         tvTitle.setTextColor(Design.TEXT);
         tvTitle.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.BOLD);
         root.addView(tvTitle);
 
         TextView tvSub = new TextView(context);
-        tvSub.setText("Urus nama profil, kawalan kanak-kanak, dan pilihan avatar");
+        tvSub.setText(ChildModeManager.local(context,"Name, child mode and avatar","Urus nama profil, kawalan kanak-kanak, dan pilihan avatar","Nama, mode anak dan avatar"));
         tvSub.setTextSize(12.5f);
         tvSub.setTextColor(Design.TEXT_MUTED);
         tvSub.setPadding(0, (int) (2 * density), 0, (int) (10 * density));
@@ -82,7 +85,7 @@ public class ProfileSettingsDialog {
         inputCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView tvNameLabel = new TextView(context);
-        tvNameLabel.setText("NAMA PROFIL");
+        tvNameLabel.setText(ChildModeManager.local(context,"Profile name","NAMA PROFIL","Nama profil"));
         tvNameLabel.setTextSize(11);
         tvNameLabel.setTextColor(Design.TEXT_MUTED);
         tvNameLabel.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.BOLD);
@@ -103,7 +106,7 @@ public class ProfileSettingsDialog {
         inputCol.addView(etName);
 
         CheckBox cbChild = new CheckBox(context);
-        cbChild.setText("Aktifkan Mod Kanak-kanak (Sekat aplikasi dewasa)");
+        cbChild.setText(ChildModeManager.local(context,"Child profile • applies your app restrictions","Aktifkan Mod Kanak-kanak (Sekat aplikasi dewasa)","Profil anak • gunakan pembatasan aplikasi"));
         cbChild.setTextColor(Design.TEXT);
         cbChild.setTextSize(12.5f);
         cbChild.setChecked(profile.isChild);
@@ -115,7 +118,7 @@ public class ProfileSettingsDialog {
 
         // Section Title: 3 Avatar Options
         TextView tvAvatarSection = new TextView(context);
-        tvAvatarSection.setText("PILIH JENIS AVATAR (3 PILIHAN)");
+        tvAvatarSection.setText(ChildModeManager.local(context,"Choose an avatar","PILIH JENIS AVATAR (3 PILIHAN)","Pilih avatar"));
         tvAvatarSection.setTextSize(11.5f);
         tvAvatarSection.setTextColor(Design.ACCENT); // Cyan
         tvAvatarSection.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.BOLD);
@@ -125,9 +128,9 @@ public class ProfileSettingsDialog {
         // Option 1: Watak Tunggal (Lottie Animation)
         View opt1 = createOptionCard(
                 context,
-                "🎭 1. Watak Tunggal (Animasi Bergerak)",
-                "Animasi karakter comel yang terapung dengan pelbagai mimik muka & warna tersendiri",
-                "Kustomisasi Watak",
+                ChildModeManager.local(context,"Animated avatar","🎭 1. Watak Tunggal (Animasi Bergerak)","Avatar animasi"),
+                ChildModeManager.local(context,"Choose an expression and colour","Animasi karakter comel yang terapung dengan pelbagai mimik muka & warna tersendiri","Pilih ekspresi dan warna"),
+                ChildModeManager.local(context,"Customize","Kustomisasi Watak","Sesuaikan"),
                 density,
                 v -> AvatarCustomizerDialog.show(context, () -> {
                     profile.avatarType = ProfileManager.AVATAR_TYPE_LOTTIE;
@@ -142,9 +145,9 @@ public class ProfileSettingsDialog {
         // Option 2: Cari GIF (Giphy Search)
         View opt2 = createOptionCard(
                 context,
-                "🔍 2. Cari Animasi GIF (Giphy)",
-                "Cari ribuan animasi GIF menarik daripada pangkalan data Giphy secara terus",
-                "Cari GIF",
+                ChildModeManager.local(context,"Search GIFs","🔍 2. Cari Animasi GIF (Giphy)",ChildModeManager.local(context,"Find GIF","Cari GIF","Cari GIF")),
+                ChildModeManager.local(context,"Search Giphy online","Cari ribuan animasi GIF menarik daripada pangkalan data Giphy secara terus","Cari di Giphy"),
+                ChildModeManager.local(context,"Find GIF","Cari GIF","Cari GIF"),
                 density,
                 v -> GifSearchDialog.show(context, profile.id, path -> {
                     profile.avatarType = ProfileManager.AVATAR_TYPE_GIF;
@@ -157,9 +160,9 @@ public class ProfileSettingsDialog {
         // Option 3: Muat Naik Mudah Alih (Mobile Upload)
         View opt3 = createOptionCard(
                 context,
-                "📲 3. Muat Naik Mudah Alih (Telefon / Storan)",
-                "Muat naik gambar profil atau GIF terus dari telefon pintar anda melalui Wi-Fi",
-                "Muat Naik Dari Telefon",
+                ChildModeManager.local(context,"Phone upload","📲 3. Muat Naik Mudah Alih (Telefon / Storan)","Unggah dari ponsel"),
+                ChildModeManager.local(context,"Send an image or GIF over Wi-Fi","Muat naik gambar profil atau GIF terus dari telefon pintar anda melalui Wi-Fi","Kirim gambar atau GIF melalui Wi-Fi"),
+                ChildModeManager.local(context,"Upload","Muat Naik Dari Telefon","Unggah"),
                 density,
                 v -> MobileUploadDialog.show(context, profile.id, path -> {
                     profile.avatarType = ProfileManager.AVATAR_TYPE_CUSTOM;
@@ -176,9 +179,10 @@ public class ProfileSettingsDialog {
         actionsRow.setPadding(0, (int) (14 * density), 0, 0);
 
         List<ProfileManager.UserProfile> allProfs = ProfileManager.getAllProfiles(context);
+        TextView btnDelete = new TextView(context);
         if (allProfs.size() > 1) {
-            TextView btnDelete = new TextView(context);
-            btnDelete.setText("🗑️ Padam Profil");
+
+            btnDelete.setText(ChildModeManager.local(context,"Delete profile","🗑️ Padam Profil","Hapus profil"));
             btnDelete.setTextColor(Design.CORAL); // Red
             btnDelete.setTextSize(13);
             btnDelete.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.BOLD);
@@ -191,18 +195,13 @@ public class ProfileSettingsDialog {
             });
             actionsRow.addView(btnDelete);
 
-            btnDelete.setOnClickListener(v -> {
-                ProfileManager.deleteProfile(context, profile.id);
-                Toast.makeText(context, "Profil berjaya dipadam.", Toast.LENGTH_SHORT).show();
-                if (listener != null) listener.onProfileSaved();
-            });
         }
 
         View spacer = new View(context);
         actionsRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         TextView btnCancel = new TextView(context);
-        btnCancel.setText("Batal");
+        btnCancel.setText(ChildModeManager.local(context,"Cancel","Batal","Batal"));
         btnCancel.setTextColor(Design.TEXT_MUTED);
         btnCancel.setTextSize(13.5f);
         btnCancel.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.NORMAL);
@@ -216,7 +215,7 @@ public class ProfileSettingsDialog {
         actionsRow.addView(btnCancel);
 
         TextView btnSave = new TextView(context);
-        btnSave.setText("Simpan Perubahan");
+        btnSave.setText(ChildModeManager.local(context,"Save","Simpan Perubahan","Simpan"));
         btnSave.setTextColor(Design.TEXT);
         btnSave.setTextSize(13.5f);
         btnSave.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.BOLD);
@@ -232,6 +231,15 @@ public class ProfileSettingsDialog {
 
         builder.setView(scroll);
         AlertDialog dialog = builder.create();
+        btnDelete.setOnClickListener(v->new AlertDialog.Builder(context)
+                .setTitle(btnDelete.getText()).setMessage(profile.name)
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok,(d,n)->{
+                    if(!ProfileManager.deleteProfile(context,profile.id))return;
+                    if(context instanceof MainActivity)((MainActivity)context).reloadTiles();
+                    dialog.dismiss();
+                    if(listener!=null)listener.onProfileSaved();
+                }).show());
 
         btnCancel.setOnClickListener(v -> dialog.dismiss());
 
@@ -240,9 +248,20 @@ public class ProfileSettingsDialog {
             if (!newName.isEmpty()) {
                 profile.name = newName;
             }
+            if(cbChild.isChecked() && !ChildModeManager.enrolled(context)){
+                ChildModeManager.configure(context,new ChildModeManager.PinCallback(){
+                    public void onSuccess(){btnSave.performClick();}
+                    public void onCancelled(){}
+                });
+                return;
+            }
             profile.isChild = cbChild.isChecked();
+            if(profile.isChild && profile.id.equals(ProfileManager.getActiveProfile(context).id)){
+                ChildModeManager.setChildModeEnabled(context,true);
+                if(context instanceof MainActivity)((MainActivity)context).reloadTiles();
+            }
             ProfileManager.updateProfile(context, profile);
-            Toast.makeText(context, "✨ Profil berjaya dikemaskini!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, ChildModeManager.local(context,"Profile saved","✨ Profil berjaya dikemaskini!","Profil disimpan"), Toast.LENGTH_SHORT).show();
             dialog.dismiss();
             if (listener != null) listener.onProfileSaved();
         });

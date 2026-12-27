@@ -148,13 +148,16 @@ public final class ChildModeManager {
     /**
      * Shows a TV-friendly 4-digit PIN dialog with a numeric keypad operable by remote control.
      */
+    static String local(Context ctx,String en,String ms,String id){
+        return DeckStyle.tr(AppLanguage.getLanguage(ctx),en,ms,id);
+    }
     public static void promptPin(Context ctx, String title, String subtitle, PinCallback callback) {
         keypad(ctx, title, subtitle, callback, false);
     }
 
     static void configure(Context ctx, PinCallback callback) {
         if (enrolled(ctx)) {
-            promptPin(ctx, "Sahkan PIN Semasa", null, new PinCallback() {
+            promptPin(ctx, local(ctx,"Confirm current PIN","Sahkan PIN Semasa","Konfirmasi PIN saat ini"), null, new PinCallback() {
                 public void onSuccess() { enroll(ctx, callback); }
                 public void onCancelled() { callback.onCancelled(); }
             });
@@ -162,7 +165,7 @@ public final class ChildModeManager {
     }
 
     private static void enroll(Context ctx, PinCallback callback) {
-        keypad(ctx, "Tetapkan PIN Baharu", "Pilih 4 digit selain 0000", callback, true);
+        keypad(ctx, local(ctx,"Set a new PIN","Tetapkan PIN Baharu","Atur PIN baru"), local(ctx,"Choose four digits other than 0000","Pilih 4 digit selain 0000","Pilih 4 angka selain 0000"), callback, true);
     }
 
     private static void keypad(Context ctx, String title, String subtitle, PinCallback callback, boolean setup) {
@@ -194,7 +197,7 @@ public final class ChildModeManager {
 
         // Title
         TextView tvTitle = new TextView(ctx);
-        tvTitle.setText(title != null ? title : "Keselamatan PIN");
+        tvTitle.setText(title != null ? title : local(ctx,"Security PIN","Keselamatan PIN","PIN keamanan"));
         tvTitle.setTextSize(19);
         tvTitle.setTextColor(Design.TEXT);
         tvTitle.setTypeface(outfit, Typeface.BOLD);
@@ -203,7 +206,7 @@ public final class ChildModeManager {
 
         // Subtitle
         TextView tvSub = new TextView(ctx);
-        tvSub.setText(subtitle != null ? subtitle : "Masukkan PIN 4-digit untuk meneruskan");
+        tvSub.setText(subtitle != null ? subtitle : local(ctx,"Enter your four-digit PIN","Masukkan PIN 4-digit untuk meneruskan","Masukkan PIN 4 angka"));
         tvSub.setTextSize(13);
         tvSub.setTextColor(Design.ink(0xB3));
         tvSub.setTypeface(outfit, Typeface.NORMAL);
@@ -249,17 +252,17 @@ public final class ChildModeManager {
             try {
                 if (setup) {
                     if ("0000".equals(pin)) {
-                        tvSub.setText("Pilih PIN selain 0000");
+                        tvSub.setText(local(ctx,"Choose a PIN other than 0000","Pilih PIN selain 0000","Pilih PIN selain 0000"));
                         return;
                     }
                     if (first[0] == null) {
                         first[0] = pin;
-                        tvSub.setText("Masukkan PIN baharu sekali lagi");
+                        tvSub.setText(local(ctx,"Repeat your new PIN","Masukkan PIN baharu sekali lagi","Ulangi PIN baru"));
                         return;
                     }
                     if (!pin.equals(first[0])) {
                         first[0] = null;
-                        tvSub.setText("PIN berbeza. Pilih PIN baharu");
+                        tvSub.setText(local(ctx,"PINs differ. Try again","PIN berbeza. Pilih PIN baharu","PIN berbeda. Coba lagi"));
                         return;
                     }
                     save(ctx, pin);
@@ -267,16 +270,16 @@ public final class ChildModeManager {
                     long wait = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                             .getLong("retry_at", 0) - System.currentTimeMillis();
                     if (wait > 0 && wait <= 30000) {
-                        tvSub.setText("Cuba lagi dalam " + ((wait + 999) / 1000) + "s");
+                        tvSub.setText(local(ctx,"Try again in ","Cuba lagi dalam ","Coba lagi dalam ") + ((wait + 999) / 1000) + "s");
                         return;
                     }
                     if (!verifyPin(ctx, pin)) {
-                        tvSub.setText("PIN salah. Sila cuba lagi.");
+                        tvSub.setText(local(ctx,"Incorrect PIN. Try again.","PIN salah. Sila cuba lagi.","PIN salah. Coba lagi."));
                         return;
                     }
                 }
             } catch (Exception e) {
-                tvSub.setText("Storan keselamatan tidak tersedia.");
+                tvSub.setText(local(ctx,"Secure storage unavailable","Storan keselamatan tidak tersedia.","Penyimpanan aman tidak tersedia"));
                 return;
             }
             dialogHolder[0].dismiss();
@@ -326,7 +329,7 @@ public final class ChildModeManager {
                     }
                 } else if (k.equals("OK")) {
                     if (pinBuilder.length() == 4) submit.run();
-                    else tvSub.setText("Sila masukkan 4 digit PIN");
+                    else tvSub.setText(local(ctx,"Enter four digits","Sila masukkan 4 digit PIN","Masukkan empat angka"));
                 } else if (pinBuilder.length() < 4) {
                     pinBuilder.append(k);
                     updateDots.run();
@@ -347,7 +350,7 @@ public final class ChildModeManager {
 
         // Cancel Button
         Button btnCancel = new Button(ctx);
-        btnCancel.setText("Batal");
+        btnCancel.setText(local(ctx,"Cancel","Batal","Batal"));
         btnCancel.setTextSize(13);
         btnCancel.setTypeface(outfit, Typeface.NORMAL);
         btnCancel.setTextColor(Design.ink(0xAA));

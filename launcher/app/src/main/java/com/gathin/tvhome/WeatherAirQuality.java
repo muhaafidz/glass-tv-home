@@ -210,6 +210,11 @@ final class WeatherAirQuality {
 
     private static void syncInternal(Context context, Runnable onUpdated, boolean force) {
         if(!GlassApplication.online())return;
+        if(!force){
+            SharedPreferences cache=context.getSharedPreferences(PREFS_NAME,0);
+            if(ReadingPolicy.fresh(cache.getLong("last_attempt",0),System.currentTimeMillis(),60000)
+                    || (fresh(cache,KEY_LAST_UPDATE) && fresh(cache,AIR_AT)))return;
+        }
         if(!busy.compareAndSet(false,true)){
             if(force)new Handler(Looper.getMainLooper()).postDelayed(()->syncInternal(context,onUpdated,true),2000);
             return;
@@ -459,7 +464,7 @@ final class WeatherAirQuality {
                         || lon!=AppLocationManager.getLongitude(context))return;
                 SharedPreferences.Editor edit = prefs.edit();
                 if(wJson!=null) edit.putString(KEY_WEATHER_JSON,wJson.toString())
-                        .putInt(KEY_TEMP,temp).putInt(KEY_CODE,code).putLong(KEY_LAST_UPDATE,now);
+                        .putBoolean("daylight",current.optInt("is_day",1)==1).putInt(KEY_TEMP,temp).putInt(KEY_CODE,code).putLong(KEY_LAST_UPDATE,now);
                 if(aqi>=0){
                     if(fallbackAqiJson!=null) edit.putString(KEY_AQI_JSON,fallbackAqiJson.toString());
                     else edit.remove(KEY_AQI_JSON);
@@ -485,6 +490,16 @@ final class WeatherAirQuality {
     }
 
     /** Formats a clean Spannable UI string for the Home screen: "⛅ 29° Cerah  •  IPU 112 Tidak Sihat" */
+    static HomeWeather.Line homeLine(Context ctx){
+        SharedPreferences p=ctx.getSharedPreferences(PREFS_NAME,0);
+        boolean weather=fresh(p,KEY_LAST_UPDATE),air=fresh(p,AIR_AT);
+        boolean ms=!"en".equals(AppLanguage.getLanguage(ctx));
+        int code=p.getInt(KEY_CODE,0),aqi=p.getInt(KEY_AQI,-1);
+        String sky=weather?p.getInt(KEY_TEMP,0)+"°  "+getWeatherCondition(code,ms):"";
+        String index=air?(p.getBoolean(KEY_AQI_IS_JAS,false)?(ms?"IPU ":"API "):"US AQI ")+aqi:"";
+        return new HomeWeather.Line(sky,index,getAqiColor(aqi),weather?HomeWeather.icon(code,p.getBoolean("daylight",true)):0);
+    }
+
     static CharSequence getFormatted(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         int temp = prefs.getInt(KEY_TEMP, 0);

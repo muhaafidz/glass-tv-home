@@ -150,7 +150,7 @@ public class AzanActivity extends Activity {
                 .build();
         audio.requestAudioFocus(focus);
         try {
-            player = MediaPlayer.create(this, R.raw.ps5_select);
+            player = MediaPlayer.create(this, android.provider.Settings.System.DEFAULT_NOTIFICATION_URI);
             if (player != null) {
                 player.setOnCompletionListener(mp -> handler.postDelayed(this::finish, 5000));
                 player.start();
