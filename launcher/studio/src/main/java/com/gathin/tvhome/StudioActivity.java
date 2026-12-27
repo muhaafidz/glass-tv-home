@@ -176,18 +176,22 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     public String label(int i){return apps.get(i).label;}
     public Drawable art(int i){
         Tile app=apps.get(i);
-        String token=app.key+"@"+app.source;
+        boolean banner=actions.features.presentation()==ShortcutStyle.BANNERS;
+        String token=(banner?"banner/":"icon/")+app.key+"@"+app.source;
         Drawable icon=icons.get(token);
         if(icon==null && loading.add(token)) worker.execute(()->{
-            Drawable result;
-            try {result=app.activity.loadIcon(getPackageManager());}
+            Drawable result=null;
+            if(banner)try{result=app.activity.activityInfo.loadBanner(getPackageManager());}
+            catch(RuntimeException unavailable){/* Fall back to the app icon. */}
+            boolean wide=result!=null;
+            if(!wide)try {result=app.activity.loadIcon(getPackageManager());}
             catch(RuntimeException unavailable){result=getPackageManager().getDefaultActivityIcon();}
-            final Drawable loaded=ArtworkCache.fit(result,getResources(),192);
+            final Drawable loaded=ArtworkCache.fit(result,getResources(),wide?420:192);
             handler.post(()->{
                 loading.remove(token);
                 if(isDestroyed() || loaded==null || byKey.get(app.key)!=app)return;
                 icons.put(token,loaded);
-                deck.updateIcon(app.key,loaded);
+                if(banner==(actions.features.presentation()==ShortcutStyle.BANNERS))deck.updateIcon(app.key,loaded);
             });
         });
         return icon;
@@ -225,7 +229,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             tr("Browse layouts. Press OK to apply or Back to cancel.","Pilih susun atur. OK untuk guna, Kembali untuk batal.","Pilih tata letak. OK untuk terapkan, Kembali untuk batal."),
             tr("Each layout remembers its colour.","Warna disimpan bagi setiap susun atur.","Warna disimpan untuk tiap tata letak."),
             tr("Turn off focus animations.","Matikan animasi fokus.","Matikan animasi fokus."),
-            tr("Minimal mode, folders, icons and startup app.","Mod minimal, folder, ikon dan aplikasi mula.","Mode minimal, folder, ikon dan aplikasi awal."),
+            tr("Home shortcuts, folders, icons and startup app.","Pintasan utama, folder, ikon dan aplikasi mula.","Pintasan beranda, folder, ikon dan aplikasi awal."),
             tr("Hold OK on an app to pin, move or hide it.","Tahan OK untuk semat, pindah atau sembunyi.","Tahan OK untuk pin, pindah atau sembunyikan."),
             tr("Choose a hidden app to restore it.","Pilih aplikasi untuk dipaparkan semula.","Pilih aplikasi untuk ditampilkan kembali."),
             tr("Choose your launcher in Android settings if supported.","Pilih pelancar dalam tetapan Android jika disokong.","Pilih peluncur di pengaturan Android jika didukung."),

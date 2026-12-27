@@ -355,7 +355,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public int count() { return adapter.lastMovable()+1; }
             public String label(int i) { return adapter.nameAt(i); }
             public android.graphics.drawable.Drawable art(int i) {
-                return adapter.iconAt(i) != null ? adapter.iconAt(i) : adapter.bannerAt(i);
+                return adapter.deckArt(i);
             }
             public void open(int i, View source) { adapter.launchAt(i, source); }
             public String key(int i){return adapter.keyAt(i);}

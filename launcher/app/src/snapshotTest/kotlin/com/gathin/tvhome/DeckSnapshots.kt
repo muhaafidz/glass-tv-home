@@ -61,6 +61,14 @@ class DeckSnapshots {
         } else paparazzi.snapshot(deck)
     }
 
+    @Test fun shortcutSettings(){
+        val root=android.widget.FrameLayout(paparazzi.context)
+        root.setBackgroundColor(0xff080f19.toInt())
+        root.addView(DeckMenu(paparazzi.context,"Home shortcuts",arrayOf("Favourites   ·   12","Artwork   ·   Banners",
+            "Pin stars   ·   Off","Focus glow   ·   On"),-1) {},
+            android.widget.FrameLayout.LayoutParams(780,-2,android.view.Gravity.CENTER))
+        paparazzi.snapshot(root)
+    }
     @Test fun largeHome() = render(false,"ais",true,true,"kaca",101)
     @Test fun largeGrid() = render(false,"ais",true,true,"kaca",101,48)
     @Test fun largeDock() = render(false,"orbit",true,true,"angkasa",101,72)
@@ -122,7 +130,7 @@ class DeckSnapshots {
     @Test fun features(){
         val root=android.widget.FrameLayout(paparazzi.context)
         root.setBackgroundColor(0xff080f19.toInt())
-        val rows=arrayOf("Minimal mode   ·   Off","Folders   ·   On","App icons   ·   Original","Startup app   ·   Off","Reset features","Forget missing app")
+        val rows=arrayOf("Minimal mode   ·   Off","Folders   ·   On","App icons   ·   Original","Startup app   ·   Off","Reset features","Forget missing app","Home shortcuts")
         val panel=ControlPanel(paparazzi.context,"Features",rows,1,
             {view,i -> view.feature(i,rows[i],"Open folders above All apps or on the top bar. Turning this off keeps your groups.",true,0) },{})
         root.addView(panel,android.widget.FrameLayout.LayoutParams(1692,912,android.view.Gravity.CENTER))

@@ -16,6 +16,41 @@ public class NavigationCoverageTest {
             check(cols,count,false);
         }
     }
+    @Test public void expandedHomeIsReachableFromEverySlot(){
+        for(int cols:new int[]{1,2,3,6})for(int count=1;count<=12;count++){
+            Set<Integer> valid=new HashSet<>();
+            for(int i=0;i<count;i++)valid.add(DeckNav.homePosition(i));
+            for(int page=0;page<=DeckNav.lastPage(count);page+=6){
+                valid.add(page+4);
+                valid.add(page+5);
+            }
+            for(int start:valid){
+                Set<Integer> seen=new HashSet<>();
+                Queue<Integer> queue=new ArrayDeque<>();
+                queue.add(start);
+                while(!queue.isEmpty()){
+                    int at=queue.remove();
+                    if(!seen.add(at))continue;
+                    for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
+                        if(cols==1 && d[0]!=0 || d[1]<0 && (at<cols || cols==6))continue;
+                        int next=DeckNav.shortcuts(at,cols,count,d[0],d[1]);
+                        if(!valid.contains(next))throw new AssertionError("Bad shortcut "+next);
+                        queue.add(next);
+                    }
+                    for(int dir:new int[]{-1,1})if(!valid.contains(DeckNav.shortcutPage(at,count,dir)))
+                        throw new AssertionError("Invalid page");
+                }
+                if(!seen.equals(valid))throw new AssertionError(cols+" cols "+count+" apps from "+start+" got "+seen);
+            }
+        }
+    }
+    @Test public void dockMovesDirectlyBetweenFavourites(){
+        for(int count=5;count<=12;count++)for(int i=0;i<count-1;i++){
+            int from=DeckNav.homePosition(i),to=DeckNav.homePosition(i+1);
+            org.junit.Assert.assertEquals(to,DeckNav.shortcuts(from,6,count,1,0));
+            org.junit.Assert.assertEquals(from,DeckNav.shortcuts(to,6,count,-1,0));
+        }
+    }
     static void check(int cols,int apps,boolean library){
         Set<Integer> seen=new HashSet<>();
         Queue<Integer> queue=new ArrayDeque<>(); queue.add(0);

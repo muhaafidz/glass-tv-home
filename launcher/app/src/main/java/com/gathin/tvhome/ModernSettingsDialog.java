@@ -764,7 +764,7 @@ public final class ModernSettingsDialog {
             } else if (tab == TAB_FEATURES) {
                 rightContent.addView(buildCardRow(activity,density,outfit,
                         copy(activity,"Features","Ciri pilihan","Fitur"),
-                        copy(activity,"Minimal mode, folders, icons and startup app","Mod minimal, folder, ikon dan aplikasi mula","Mode minimal, folder, ikon dan aplikasi awal"),
+                        copy(activity,"Home shortcuts, folders, icons and startup app","Pintasan utama, folder, ikon dan aplikasi mula","Pintasan beranda, folder, ikon dan aplikasi awal"),
                         ()->activity.showFeatures(refresh)));
                 rightContent.addView(buildInfoCard(activity,density,outfit,
                         copy(activity,"Shared across profiles","Dikongsi antara profil","Dibagikan antarprofil"),

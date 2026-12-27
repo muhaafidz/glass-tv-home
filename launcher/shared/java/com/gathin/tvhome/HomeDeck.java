@@ -20,6 +20,10 @@ import java.util.Locale;
 final class HomeDeck extends FrameLayout {
     interface Host {
         default Features features(){return null;}
+        default ShortcutStyle shortcuts(){
+            Features f=features();
+            return f==null?ShortcutStyle.ORIGINAL:new ShortcutStyle(f.capacity(),f.presentation(),f.stars(),f.glow());
+        }
         int count();
         String label(int index);
         Drawable art(int index);
@@ -42,7 +46,16 @@ final class HomeDeck extends FrameLayout {
     private final Typeface regular, bold, light;
     private final float u;
     private final TextView clock, date, counter, status, info, brand;
+    private ShortcutStyle options;
+    private final View halo;
+    private final int[] colours=new int[DeckNav.SIZE];
+    private final LayoutParams[] originalArt=new LayoutParams[DeckNav.SIZE];
+    private final LayoutParams[] originalNames=new LayoutParams[DeckNav.SIZE];
     private int selected, homeSlot;
+    private int shortcuts(){return Math.min(options.capacity,host.count());}
+    private int pageNumber(){return selected/DeckNav.SIZE;}
+    private int homePage(){return pageNumber()*4;}
+    private int homeCount(){return Math.min(4,shortcuts()-homePage());}
     private boolean library;
     private boolean empty=true;
     private boolean binding;
@@ -50,8 +63,11 @@ final class HomeDeck extends FrameLayout {
     String focusedKey(){return keys[selected%6];}
     void restore(String key){
         if(key!=null) for(int i=0;i<host.count();i++) if(key.equals(host.key(i))){
-            selected=i;
-            if(i>=4 && !library){library=true;homeSlot=4;}
+            if(!library && i>=Math.min(host.shortcuts().capacity,host.count())){
+                homeSlot=pageStart()+4;
+                library=true;
+            }
+            selected=library?i:DeckNav.homePosition(i);
             break;
         }
         // Removing a focused tile can make Android give focus to the header during bind.
@@ -120,6 +136,9 @@ final class HomeDeck extends FrameLayout {
             line.setBackgroundColor((style.text & 0xffffff)|0x30000000);
             addView(line,rect(53,458,854,1));
         }
+        halo=new View(ctx);
+        halo.setVisibility(INVISIBLE);
+        addView(halo,rect(0,0,1,1));
         for (int i=0;i<cells.length;i++) {
             final int slot=i;
             FrameLayout cell=cells[i]=new FrameLayout(ctx);
@@ -146,6 +165,8 @@ final class HomeDeck extends FrameLayout {
                 name.setSingleLine(false);
                 name.setMaxLines(2);
             }
+            originalArt[i]=(LayoutParams)art.getLayoutParams();
+            originalNames[i]=(LayoutParams)name.getLayoutParams();
             names[i]=name;
             name.setLetterSpacing(sea?-.035f:-.012f);
             if (sea) name.getPaint().setTextSkewX(-.16f);
@@ -220,23 +241,33 @@ final class HomeDeck extends FrameLayout {
 
     private int pageStart() { return selected/DeckNav.SIZE*DeckNav.SIZE; }
     private int appIndex(int slot) {
+        if(!library)return slot<homeCount()?homePage()+slot:-1;
         int app=pageStart()+slot;
-        return (library || slot<4) && app<host.count() ? app : -1;
+        return app<host.count()?app:-1;
     }
 
     void bind() {
         binding=true;
+        options=host.shortcuts();
+        halo.setVisibility(INVISIBLE);
         if (empty && host.count()>0) selected=0;
         empty=host.count()==0;
         if (library && empty) library=false;
-        selected=Math.max(0,Math.min(selected,(library?host.count():6)-1));
+        if(library)selected=Math.max(0,Math.min(selected,host.count()-1));
+        else{
+            selected=Math.min(pageStart(),DeckNav.lastPage(shortcuts()))+selected%DeckNav.SIZE;
+            if(empty)selected=5;
+            else if(selected%6<4 && selected%6>=homeCount())selected=pageStart()+homeCount()-1;
+        }
         Features features=host.features();
         boolean minimal=style.quiet || features!=null && features.minimal();
         updateStatus();
+        boolean multiple=!library && shortcuts()>4;
         brand.setVisibility(minimal&&!library?INVISIBLE:VISIBLE);
-        counter.setVisibility(minimal&&!library&&!empty?INVISIBLE:VISIBLE);
+        counter.setVisibility(minimal&&!library&&!empty&&!multiple?INVISIBLE:VISIBLE);
         String all=tr("All apps","Semua aplikasi","Semua aplikasi");
-        brand.setText(library?all+"   ·   "+(1+selected/DeckNav.SIZE)+" / "+(1+(host.count()-1)/DeckNav.SIZE):"glass tv");
+        brand.setText(library?all+"   ·   "+(1+selected/DeckNav.SIZE)+" / "+(1+(host.count()-1)/DeckNav.SIZE):multiple?
+                "glass tv   ·   "+(1+pageNumber())+" / "+(1+(shortcuts()-1)/4):"glass tv");
         for(int i=0;i<cells.length;i++){
             int app=appIndex(i);
             keys[i]=app<0?null:host.key(app);
@@ -245,24 +276,60 @@ final class HomeDeck extends FrameLayout {
             if (!show) { icons[i].setImageDrawable(null); continue; }
             String text=app>=0?host.label(app):i==4?all+" · "+host.count():
                     tr("Settings","Tetapan","Pengaturan");
-            if(!minimal && app>=0 && host.pinned(app)) text="★ "+text;
+            if(!minimal && options.stars && app>=0 && host.pinned(app)) text="★ "+text;
             names[i].setText(style.sea?text.toUpperCase(Locale.forLanguageTag(lang)):text);
             cells[i].setContentDescription(text);
             int mode=app>=0 && features!=null?features.icon(keys[i]):0;
             Drawable icon=mode==FeatureRules.LETTER?new LetterIcon(host.label(app),style.accent):
                     app>=0?host.art(app):getContext().getDrawable(i==4?R.drawable.glass_library:R.drawable.glass_controls);
             if (icon!=null && icon.getConstantState()!=null) icon=icon.getConstantState().newDrawable(getResources());
+            arrange(i,app>=0);
             icons[i].setImageDrawable(icon);
+            colours[i]=options.glow?FocusHalo.sample(icon,style.accent):style.accent;
             paint(i,cells[i].hasFocus());
         }
         binding=false;
         updateCounter();
     }
 
+    private void arrange(int slot,boolean app){
+        LayoutParams art=originalArt[slot],name=originalNames[slot];
+        if(app && options.presentation==ShortcutStyle.ICONS){
+            art=style.sea?rect(146,6,44,44):style.dock?rect(34,25,64,64):
+                    style.forest?rect(77,13,64,64):rect(47,29,86,86);
+        }else if(app && options.presentation==ShortcutStyle.BANNERS){
+            if(style.sea){art=rect(20,7,75,42);name=rect(106,0,238,56);}
+            else if(style.forest){art=rect(16,19,92,52);name=rect(116,0,92,90);}
+            else if(style.dock){art=rect(11,9,110,62);name=rect(6,72,120,35);}
+            else {art=rect(14,9,152,85);name=rect(14,95,152,40);}
+        }
+        icons[slot].setLayoutParams(art);
+        names[slot].setLayoutParams(name);
+    }
+
+    private void highlight(int slot){
+        if(!options.glow || appIndex(slot)<0){halo.setVisibility(INVISIBLE);return;}
+        LayoutParams box=(LayoutParams)cells[slot].getLayoutParams();
+        int pad=px(style.sea?10:18);
+        LayoutParams lp=new LayoutParams(box.width+2*pad,box.height+2*pad,box.gravity);
+        lp.leftMargin=box.leftMargin-pad+(style.sea?px(13):0);
+        lp.topMargin=box.topMargin-pad;
+        halo.setLayoutParams(lp);
+        halo.setRotation(cells[slot].getRotation());
+        halo.setBackground(new FocusHalo(colours[slot],pad,px(style.forest?45:style.dock?24:style.sea?3:16)));
+        halo.setVisibility(VISIBLE);
+    }
+
     void updateIcon(String id,Drawable drawable) {
         for(int i=0;i<keys.length;i++) if(id.equals(keys[i]) && !(icons[i].getDrawable() instanceof LetterIcon)) {
             Drawable.ConstantState state=drawable.getConstantState();
             icons[i].setImageDrawable(state==null?drawable:state.newDrawable(getResources()));
+            if(options.presentation==ShortcutStyle.ICONS || style.quiet && !library && !cells[i].hasFocus())
+                names[i].setVisibility(INVISIBLE);
+            if(options.glow){
+                colours[i]=FocusHalo.sample(drawable,style.accent);
+                if(cells[i].hasFocus())highlight(i);
+            }
         }
     }
 
@@ -270,7 +337,10 @@ final class HomeDeck extends FrameLayout {
         FrameLayout cell=cells[slot];
         int foreground=focused?style.selected:style.text;
         names[slot].setTextColor(foreground);
-        names[slot].setVisibility(style.quiet && !focused && !library && appIndex(slot)>=0?INVISIBLE:VISIBLE);
+        boolean hide=options.presentation==ShortcutStyle.ICONS || (style.quiet && !focused && !library);
+        names[slot].setVisibility(hide && appIndex(slot)>=0 && icons[slot].getDrawable()!=null?INVISIBLE:VISIBLE);
+        if(focused)highlight(slot);
+        else if(!binding && selected%6==slot)halo.setVisibility(INVISIBLE);
         if (appIndex(slot)<0) icons[slot].setColorFilter(foreground);
         else LetterIcon.style(icons[slot],host.features()==null?0:host.features().icon(keys[slot]));
         Drawable art=icons[slot].getDrawable();
@@ -294,13 +364,21 @@ final class HomeDeck extends FrameLayout {
             counter.setText(tr("No apps visible · Open Settings","Tiada aplikasi · Buka Tetapan","Aplikasi kosong · Buka Pengaturan"));
             return;
         }
-        int count=library?host.count():Math.min(4,host.count())+2;
-        int at=library || selected<4?selected:count-6+selected;
-        String hint=!library && selected==5?tr("OK for settings","OK untuk tetapan","OK untuk pengaturan"):
-                !library && selected==4?tr("OK to browse · Hold OK for A–Z","OK untuk lihat · Tahan OK untuk A–Z","OK untuk lihat · Tahan OK untuk A–Z"):
-                library && host.count()>6 ? (style.dock?"←   →   ":"↑   ↓   ")+tr("Hold OK for options","Tahan OK untuk pilihan","Tahan OK untuk opsi") :
+        int count=library?host.count():shortcuts()+2;
+        int slot=selected%6;
+        int at=library?selected:slot<4?homePage()+slot:count-6+slot;
+        boolean expanded=!library && shortcuts()>4;
+        if(expanded && (style.quiet || host.features()!=null && host.features().minimal())){
+            counter.setText((pageNumber()+1)+" / "+(1+(shortcuts()-1)/4)+(style.dock?"    ←   →":"    ↑   ↓"));
+            return;
+        }
+        String hint=!library && slot==5?tr("OK for settings","OK untuk tetapan","OK untuk pengaturan"):
+                !library && slot==4?tr("OK to browse · Hold OK for A–Z","OK untuk lihat · Tahan OK untuk A–Z","OK untuk lihat · Tahan OK untuk A–Z"):
+                options.presentation==ShortcutStyle.ICONS?host.label(at):
+                (library && host.count()>6 || !library && shortcuts()>4) ? (style.dock?"←   →   ":"↑   ↓   ")+tr("Hold OK for options","Tahan OK untuk pilihan","Tahan OK untuk opsi") :
                 tr("Hold OK for options","Tahan OK untuk pilihan","Tahan OK untuk opsi");
-        counter.setText(String.format(Locale.ROOT,"%02d  /  %02d     ·     %s",at+1,count,hint));
+        if(expanded && slot>=4)counter.setText(hint);
+        else counter.setText(String.format(Locale.ROOT,"%02d  /  %02d     ·     %s",at+1,expanded?shortcuts():count,hint));
     }
 
     private void activate(int slot) {
@@ -347,7 +425,7 @@ final class HomeDeck extends FrameLayout {
 
     void openLibrary(int index){
         if(index<0 || index>=host.count())return;
-        homeSlot=4;
+        homeSlot=pageStart()+4;
         library=true;
         selected=index;
         bind();
@@ -359,7 +437,7 @@ final class HomeDeck extends FrameLayout {
         int dy=key==KeyEvent.KEYCODE_DPAD_UP?-1:key==KeyEvent.KEYCODE_DPAD_DOWN?1:0;
         int page=key==KeyEvent.KEYCODE_PAGE_DOWN || key==KeyEvent.KEYCODE_CHANNEL_DOWN?1:
                 key==KeyEvent.KEYCODE_PAGE_UP || key==KeyEvent.KEYCODE_CHANNEL_UP?-1:0;
-        if (dx==0 && dy==0 && (!library || page==0)) return false;
+        if (dx==0 && dy==0 && (page==0 || !library && shortcuts()<=4)) return false;
         if (event.getAction()!=KeyEvent.ACTION_DOWN) return true;
         int cols=style.sea?1:style.dock?6:style.forest?2:3;
         if(empty) {
@@ -371,8 +449,9 @@ final class HomeDeck extends FrameLayout {
             return true;
         }
         if (dy<0 && (style.dock || selected<cols)) { status.requestFocus(); return true; }
-        int next=page!=0?DeckNav.page(selected,host.count(),page):library ? DeckNav.library(selected,cols,host.count(),dx,dy)
-                : DeckNav.home(selected,cols,host.count(),dx,dy);
+        int next;
+        if(library)next=page!=0?DeckNav.page(selected,host.count(),page):DeckNav.library(selected,cols,host.count(),dx,dy);
+        else next=page!=0?DeckNav.shortcutPage(selected,shortcuts(),page):DeckNav.shortcuts(selected,cols,shortcuts(),dx,dy);
         if (next<0) {status.requestFocus();return true;}
         if (next!=selected) {
             int before=pageStart();
@@ -384,7 +463,7 @@ final class HomeDeck extends FrameLayout {
     }
 
     void focusCurrent() {
-        if (!library && selected>=host.count() && selected<4) selected=host.count()==0?5:4;
+        if(!library && selected%6<4 && selected%6>=homeCount())selected=pageStart()+(empty?5:4);
         if (!cells[selected%6].requestFocus() && isAttachedToWindow()) cells[5].requestFocus();
         if (!isAttachedToWindow()) paint(selected%6,true);
         updateCounter();

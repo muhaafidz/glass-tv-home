@@ -81,6 +81,25 @@ public class ShelfOrderTest {
         assertFalse(FeatureRules.sameInstall(-1,-1));
     }
 
+    @Test public void smallerCapacityKeepsDormantFavourites(){
+        ShelfOrder model=new ShelfOrder("a,b,c,d,e,f,g,h,i,j,k,l","","");
+        List<String> apps=new ArrayList<>(model.pins);
+        for(int capacity:new int[]{4,6,8,12,4,12}){
+            model.capacity(capacity);
+            model.apply(apps,k->k);
+            assertEquals(apps.get(capacity-1),model.replacement());
+            for(int i=0;i<12;i++)assertEquals(i<capacity,model.pinned(apps.get(i)));
+        }
+        model.capacity(6);
+        model.apply(apps,k->k);
+        model.pinVisible("z");
+        assertFalse(model.pins.contains("f"));
+        assertTrue(model.pins.contains("g"));
+        assertEquals(12,model.pins.size());
+        model.capacity(0);
+        assertEquals(4,model.capacity());
+    }
+
     @Test public void largeCatalogKeepsPinsHiddenAppsAndManualOrder(){
         ShelfOrder shelf=new ShelfOrder("app8999,app9998","app7000,app3000","");
         java.util.List<String> apps=new java.util.ArrayList<>();

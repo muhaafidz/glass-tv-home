@@ -18,8 +18,8 @@ android {
         applicationId 'com.gathin.tvhome.studio'
         minSdk 26
         targetSdk 36
-        versionCode 86
-        versionName '8.0.0-rc7'
+        versionCode 87
+        versionName '8.0.0-rc8'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

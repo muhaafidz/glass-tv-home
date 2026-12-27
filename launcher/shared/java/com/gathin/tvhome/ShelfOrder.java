@@ -4,7 +4,11 @@ import java.util.*;
 
 /** Explicit favourites are independent of the automatically filled Home slots. */
 final class ShelfOrder {
-    static final int LIMIT=4;
+    private int capacity=4;
+    int capacity(){return capacity;}
+    void capacity(int value){
+        capacity=value==6 || value==8 || value==12?value:4;
+    }
     final List<String> pins, order, hidden;
     ShelfOrder(String pinned,String arranged,String excluded) {
         pins=parse(pinned);
@@ -20,7 +24,7 @@ final class ShelfOrder {
     private final Set<String> active=new LinkedHashSet<>();
     boolean pinned(String key){return active.contains(key);}
     String replacement(){
-        return active.size()<LIMIT?null:new ArrayList<>(active).get(LIMIT-1);
+        return active.size()<capacity?null:new ArrayList<>(active).get(capacity-1);
     }
     void pinVisible(String key){
         String last=replacement();
@@ -50,7 +54,7 @@ final class ShelfOrder {
         Set<String> visible=new HashSet<>();
         for(T item:apps)visible.add(id.apply(item));
         active.clear();
-        for(String key:pins)if(visible.contains(key) && active.size()<LIMIT){
+        for(String key:pins)if(visible.contains(key) && active.size()<capacity){
             active.add(key);
             rank.putIfAbsent(key,rank.size());
         }

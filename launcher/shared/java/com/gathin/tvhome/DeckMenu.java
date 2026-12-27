@@ -18,12 +18,16 @@ final class DeckMenu extends LinearLayout {
     private final float unit;
 
     static Dialog show(Activity owner, String title, String[] options, int active, IntConsumer select) {
+        return show(owner,title,options,active,select,Math.max(0,active));
+    }
+    static Dialog show(Activity owner,String title,String[] options,int active,IntConsumer select,int focus) {
         Dialog dialog=new Dialog(owner,android.R.style.Theme_Material_Dialog_NoActionBar);
         DeckMenu menu=new DeckMenu(owner,title,options,active,i->{
             dialog.dismiss();
             select.accept(i);
         });
         dialog.setContentView(menu);
+        if(focus>=0 && focus<options.length)menu.getChildAt(focus+1).requestFocus();
         Window window=dialog.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(0));
         window.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);

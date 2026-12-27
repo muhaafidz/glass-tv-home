@@ -67,7 +67,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         Drawable banner, icon;
         ResolveInfo source;
         String token;
-        boolean bannerArt,loading;
+        boolean bannerArt,hasBanner;
+        String pending;
         /** Sorot's backdrop colours {main, second}, made on first focus. */
         int[] spot;
         /** Text under the tile when it is focused in the grid: the label, plus the caption for a card. */
@@ -268,6 +269,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         parts.add(new java.util.TreeSet<>(blocked).toString());
         parts.add(arranged.toString());
         if(shelf!=null) {
+            parts.add(String.valueOf(shelf.capacity()));
             parts.add(shelf.pins.toString());
             parts.add(shelf.order.toString());
             parts.add(shelf.hidden.toString());
@@ -379,9 +381,11 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         Entry e = items.get(position);
         h.name.setText(e.name);
         boolean pinned=shelf!=null && shelf.pinned(keyAt(position));
-        h.card.findViewById(R.id.favouriteMark).setVisibility(pinned && (features==null||!features.minimal())?View.VISIBLE:View.GONE);
+        float density=h.card.getResources().getDisplayMetrics().density;
+        boolean iconsOnly=features!=null && features.presentation()==ShortcutStyle.ICONS && position<=lastMovable();
+        h.card.findViewById(R.id.favouriteMark).setVisibility(pinned && (features==null||features.stars()&&!features.minimal())?View.VISIBLE:View.GONE);
         h.card.setContentDescription((pinned?"★ ":"")+e.name);
-        h.name.setVisibility(position < dockSize ? View.INVISIBLE : View.VISIBLE);   // the dock has no labels
+        h.name.setVisibility((features!=null && features.presentation()==ShortcutStyle.ICONS || position < dockSize) ? View.INVISIBLE : View.VISIBLE);   // the dock has no labels
         boolean focused = h.card.isFocused();   // a rebind after reload() can hit the focused tile
         h.name.setAlpha(focused ? 1f : 0f);
         h.card.setScaleX(focused ? FOCUS_SCALE : 1f);
@@ -390,6 +394,9 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         LetterIcon.style(h.banner,mode);
         LetterIcon.style(h.icon,mode);
         Drawable art=mode==FeatureRules.LETTER?new LetterIcon(e.name,Design.ACCENT):art(e);
+        h.halo=features!=null && features.glow() && position<=lastMovable()?
+                new FocusHalo(FocusHalo.sample(art,Design.ACCENT),6*density,cornerRadius(h.card.getLayoutParams().width,density)):null;
+        h.card.setForeground(focused?h.halo:null);
         if (mode!=FeatureRules.LETTER && e.bannerArt && art!=null) {
             h.banner.setImageDrawable(art);
             h.banner.setVisibility(View.VISIBLE);
@@ -401,7 +408,10 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             h.icon.setImageDrawable(art);
             h.icon.setVisibility(View.VISIBLE);
             h.label.setText(e.label);
-            h.label.setVisibility(View.VISIBLE);
+            h.label.setVisibility(iconsOnly && art!=null?View.GONE:View.VISIBLE);
+            FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)h.icon.getLayoutParams();
+            lp.bottomMargin=iconsOnly?0:Math.round(14*density);
+            h.icon.setLayoutParams(lp);
         }
         h.card.setOnClickListener(v -> launch(e, v));
         h.card.setOnLongClickListener(v -> {
@@ -415,7 +425,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     @Override
     public void onBindViewHolder(@NonNull Holder h, int position, @NonNull List<Object> payloads) {
         if (payloads.size() == 1 && payloads.get(0) == DOCK_CHANGED) {
-            h.name.setVisibility(position < dockSize ? View.INVISIBLE : View.VISIBLE);
+            h.name.setVisibility((features!=null && features.presentation()==ShortcutStyle.ICONS || position < dockSize) ? View.INVISIBLE : View.VISIBLE);
             return;
         }
         onBindViewHolder(h, position);
@@ -529,30 +539,34 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
 
     private Drawable art(Entry e){
         if(e.source==null)return e.icon;
-        Drawable cached=artwork.get(e.token);
-        if(cached!=null || e.loading || decoder.isShutdown())return cached;
-        e.loading=true;
+        boolean iconsOnly=features!=null && features.presentation()==ShortcutStyle.ICONS;
+        String token=iconsOnly?"icon/"+e.token:e.token;
+        Drawable cached=artwork.get(token);
+        if(cached!=null){
+            e.bannerArt=!iconsOnly && e.hasBanner;
+            return cached;
+        }
+        if(token.equals(e.pending) || decoder.isShutdown())return null;
+        e.pending=token;
         decoder.execute(()->{
             PackageManager pm=ctx.getPackageManager();
-            Drawable raw;
-            boolean banner;
-            try{
-                raw=loadBanner(pm,e.source);
-                banner=raw!=null;
-                if(!banner)raw=e.source.loadIcon(pm);
-            }catch(RuntimeException unavailable){
-                raw=pm.getDefaultActivityIcon();
-                banner=false;
-            }
-            final boolean wide=banner;
+            Drawable raw=null;
+            if(!iconsOnly)try{raw=loadBanner(pm,e.source);}
+            catch(RuntimeException unavailable){/* Try the icon instead. */}
+            final boolean wide=raw!=null;
+            if(!wide)try{raw=e.source.loadIcon(pm);}
+            catch(RuntimeException unavailable){raw=pm.getDefaultActivityIcon();}
             Drawable image=ArtworkCache.fit(raw,ctx.getResources(),wide?420:192);
             main.post(()->{
-                e.loading=false;
+                if(!token.equals(e.pending))return;
+                e.pending=null;
                 if(decoder.isShutdown() || image==null)return;
                 String key=e.component.flattenToShortString();
                 int pos=positionOf(key);
                 if(pos<0 || items.get(pos)!=e)return;
-                artwork.put(e.token,image);
+                artwork.put(token,image);
+                if(!iconsOnly)e.hasBanner=wide;
+                if(iconsOnly!=(features!=null && features.presentation()==ShortcutStyle.ICONS))return;
                 e.bannerArt=wide;
                 e.spot=null;
                 if(e.kind==Entry.APP)e.ambient=0;
@@ -565,6 +579,10 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     /** For Lautan's list (LautanList): the app's name, banner, icon, and opening it. */
     String nameAt(int position) {
         return position >= 0 && position < items.size() ? items.get(position).name : "";
+    }
+
+    Drawable deckArt(int position){
+        return position>=0 && position<items.size()?art(items.get(position)):null;
     }
 
     Drawable bannerAt(int position) {
@@ -728,6 +746,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                     .withEndAction(() -> sheen.setVisibility(View.INVISIBLE)).start();
         }
 
+        FocusHalo halo;
         final View card;
         final ImageView banner;
         final ImageView icon;
@@ -776,6 +795,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             });
 
             card.setOnFocusChangeListener((view, focused) -> {
+                view.setForeground(focused?halo:null);
                 float s = focused ? FOCUS_SCALE : 1.0f;
                 view.animate().cancel();
                 name.animate().cancel();

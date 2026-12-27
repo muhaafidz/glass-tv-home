@@ -29,8 +29,13 @@ final class Features {
         retry=host::refreshCatalog;
         this.lang=lang;
         prefs=owner.getSharedPreferences("optional_features",0);
+        model.capacity(prefs.getInt("capacity",4));
     }
     private String tr(String en,String ms,String id){return DeckStyle.tr(lang,en,ms,id);}
+    int capacity(){return model.capacity();}
+    int presentation(){return prefs.getInt("presentation",0);}
+    boolean stars(){return prefs.getBoolean("stars",true);}
+    boolean glow(){return prefs.getBoolean("glow",false);}
     boolean minimal(){return prefs.getBoolean("minimal",false);}
     boolean folders(){return prefs.getBoolean("folders",false);}
     int icons(){return prefs.getInt("icons",0);}
@@ -165,7 +170,8 @@ final class Features {
                 tr("App icons","Ikon aplikasi","Ikon aplikasi")+"   ·   "+styles()[icons()],
                 tr("Startup app","Aplikasi mula","Aplikasi awal")+"   ·   "+startupLabel,
                 tr("Reset features","Tetap semula","Atur ulang"),
-                tr("Forget missing app","Lupakan aplikasi","Lupakan aplikasi")};
+                tr("Forget missing app","Lupakan aplikasi","Lupakan aplikasi"),
+                shortcutsTitle()};
         String[] notes={
                 tr("Hide branding, tips and extra captions. Controls stay available.","Sembunyikan jenama, petua dan kapsyen tambahan.","Sembunyikan merek, petunjuk dan keterangan tambahan."),
                 tr("Open folders above All apps or on the top bar. Turning this off keeps your groups.","Kumpul aplikasi. Folder disimpan apabila dimatikan.","Kelompokkan aplikasi. Folder tetap tersimpan saat dimatikan."),
@@ -173,7 +179,10 @@ final class Features {
                 tr("Once after reboot when Glass TV is default Home. No extra permission.","Sekali selepas but semula jika Glass TV pelancar lalai.","Sekali setelah mulai ulang jika Glass TV peluncur utama."),
                 tr("Disable extras and clear folders and icon choices. Your pins stay.","Padam folder dan pilihan ikon. Kegemaran dikekalkan.","Hapus folder dan pilihan ikon. Favorit tetap tersimpan."),
                 tr("Remove saved choices for one unavailable app. Only use this after uninstalling it.",
-                    "Padam pilihan aplikasi yang telah dinyahpasang.","Hapus pilihan aplikasi yang telah dicopot.")};
+                    "Padam pilihan aplikasi yang telah dinyahpasang.","Hapus pilihan aplikasi yang telah dicopot."),
+                tr("Choose the number of favourites, banners, stars and focus glow.",
+                    "Pilih bilangan kegemaran, sepanduk, bintang dan cahaya fokus.",
+                    "Pilih jumlah favorit, spanduk, bintang dan cahaya fokus.")};
         ControlPanel.show(owner,heading(),rows,index,(view,i)->view.feature(i,rows[i],notes[i],
                 i==0?minimal():i==1?folders():i==2?icons()!=0:i==3&&!app.isEmpty(),icons()),i->{
             switch(i){
@@ -182,15 +191,46 @@ final class Features {
                 case 2: chooseIcon(null);break;
                 case 3: chooseStartup();break;
                 case 5: forgetMissing();break;
+                case 6: shortcuts(0);break;
                 case 4:
                     new AlertDialog.Builder(owner).setTitle(rows[i]).setMessage(notes[i])
-                        .setPositiveButton(android.R.string.ok,(d,n)->{prefs.edit().clear().apply();changed(i);})
+                        .setPositiveButton(android.R.string.ok,(d,n)->{prefs.edit().clear().apply();model.capacity(4);host.changed(null);changed(i);})
                         .setNegativeButton(android.R.string.cancel,(d,n)->panel(i))
                         .setOnCancelListener(d->panel(i)).show();
                     break;
             }
         }).setOnCancelListener(d->{if(back!=null)back.run();});
     }
+    private String shortcutsTitle(){return tr("Home shortcuts","Pintasan utama","Pintasan beranda");}
+
+    private void shortcuts(int focus){
+        String[] modes={tr("Default","Asal","Bawaan"),tr("Banners","Sepanduk","Spanduk"),tr("Icons only","Ikon sahaja","Ikon saja")};
+        String[] labels={tr("Favourites","Kegemaran","Favorit"),tr("Artwork","Paparan","Tampilan"),
+                tr("Pin stars","Bintang kegemaran","Bintang favorit"),tr("Focus glow","Cahaya fokus","Cahaya fokus")};
+        String[] rows={labels[0]+"   ·   "+capacity(),labels[1]+"   ·   "+modes[presentation()],
+                labels[2]+"   ·   "+on(stars()),labels[3]+"   ·   "+on(glow())};
+        DeckMenu.show(owner,shortcutsTitle(),rows,-1,i->{
+            if(i<2){
+                String[] values=i==0?new String[]{"4","6","8","12"}:modes;
+                int current=i==0?Arrays.asList(values).indexOf(String.valueOf(capacity())):presentation();
+                DeckMenu.show(owner,labels[i],values,current,n->{
+                    if(i==0){
+                        model.capacity(Integer.parseInt(values[n]));
+                        prefs.edit().putInt("capacity",capacity()).apply();
+                        host.changed(null);
+                    }else prefs.edit().putInt("presentation",n).apply();
+                    host.featureChanged();
+                    shortcuts(i);
+                }).setOnCancelListener(d->shortcuts(i));
+            }else{
+                if(i==2)prefs.edit().putBoolean("stars",!stars()).apply();
+                else prefs.edit().putBoolean("glow",!glow()).apply();
+                host.featureChanged();
+                shortcuts(i);
+            }
+        },focus).setOnCancelListener(d->panel(6));
+    }
+
     private void changed(int index){
         host.featureChanged();
         panel(index);
