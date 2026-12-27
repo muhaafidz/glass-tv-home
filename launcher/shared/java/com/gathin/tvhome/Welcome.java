@@ -90,7 +90,7 @@ final class Welcome extends LinearLayout {
             b.setTextColor(f?0xff0a2330:Color.WHITE);
         });
         b.setOnClickListener(v->action.run());
-        LayoutParams lp=new LayoutParams(px(340),px(48));
+        LayoutParams lp=new LayoutParams(px(340),px(step==1 && !offline?40:48));
         lp.topMargin=px(9);
         content.addView(b,lp);
         return b;
@@ -121,7 +121,24 @@ final class Welcome extends LinearLayout {
             lp.leftMargin=px(-139);
             poster.addView(ocean,lp);
         }
-        if (paper) {
+        if ("ufuk".equals(name) || "rimba".equals(name)) {
+            DeckStyle style=new DeckStyle(name,DeckStyle.colors(name)[0]);
+            poster.setBackground(DeckStyle.box(style.background,px(24),0,0));
+            View sky=new View(getContext());
+            sky.setBackground(new Landscape(style));
+            poster.addView(sky,new FrameLayout.LayoutParams(px(438),px(298)));
+            TextView time=text("7:18",40,style.text,false);
+            time.setPadding(px(24),px(48),0,0);
+            poster.addView(time);
+            for(int i=0;i<6;i++){
+                View tile=new View(getContext());
+                tile.setBackground(DeckStyle.box(i==0?style.accent:style.tile,px(style.dock?10:24),0,0));
+                FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(px(style.dock?58:96),px(style.dock?60:44));
+                lp.leftMargin=px(style.dock?24+i*66:212+(i%2)*104);
+                lp.topMargin=px(style.dock?185:60+(i/2)*56);
+                poster.addView(tile,lp);
+            }
+        } else if (paper) {
             for(int i=0;i<6;i++) {
                 View tile=new View(getContext());
                 tile.setBackground(DeckStyle.box(i==1?0xff19483c:0xffffffff,px(13),0,0));
@@ -168,7 +185,7 @@ final class Welcome extends LinearLayout {
         } else if(step==1){
             header(tr("Your home","Skrin utama","Beranda Anda"),
                     tr("Move to preview. Press OK to choose.","Gerak untuk pratonton. Tekan OK untuk pilih.","Geser untuk pratinjau. Tekan OK untuk memilih."));
-            String[] options=offline?new String[]{"lautan","petak"}:new String[]{"lautan","petak","tenang","sorot"};
+            String[] options=offline?DeckStyle.LOOKS:new String[]{"lautan","petak","ufuk","rimba","tenang","sorot"};
             for(String name:options){
                 TextView b=choice(name.substring(0,1).toUpperCase(java.util.Locale.ROOT)+name.substring(1),
                         ()->{look=name;render(2);});

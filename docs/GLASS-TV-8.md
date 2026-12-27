@@ -1,6 +1,6 @@
 # Glass TV 8.0 · Android TV release candidate
 
-**Private testing only.** This branch builds 8.0.0-rc1. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
+**Private testing only.** This branch builds 8.0.0-rc2. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
 
 ## Which build to try
 
@@ -8,10 +8,10 @@
 |---|---|---|
 | Package | com.gathin.tvhome.studio | com.gathin.tvhome |
 | Recommended use | Offline, paid download candidate | Full-featured sideload testing |
-| Home screens | Lautan, Petak | Lautan, Petak, Tenang, Sorot |
+| Home screens | Lautan, Petak, Ufuk, Rimba | Lautan, Petak, Ufuk, Rimba, Tenang, Sorot |
 | Apps | Installed TV apps exposing a Leanback launch activity | Existing app discovery, profiles and locks |
 | Local services | Clock and date | Includes network weather, prayer, daily reading and device tools |
-| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc1 |
+| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc2 |
 | Android | TV with Android 8 or later, targets API 36 | Android 8 or later, targets API 34 |
 
 Use Studio to try the design alongside an existing installation. Open it from Apps and leave default Home unchanged for the first test. Some manufacturers restrict launcher selection. If the TV supports it, use **Settings → Default home** to choose a launcher. Select the previous launcher again before removing Studio. Android settings names vary by device. Avoid disabling the original launcher. If the default picker is unavailable, open Studio as an app.
@@ -21,8 +21,8 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 ## Getting around
 
 1. On first launch choose English, Bahasa Melayu or Bahasa Indonesia. Move up and down to preview a layout and press OK. Choose reduced motion if desired and start. The full build offers optional town selection. Back revisits the previous step. Skip keeps current preferences.
-2. Lautan uses an illustrated manta ray and an angled vertical list. Petak uses a clock and a three-column grid. Each remembers its own colour. There are five palettes per layout.
-3. The first four apps are favourites. Open **All apps**, move down to reach later pages and hold OK to move an app to the front. This changes the saved order. Back returns to the home shortcuts. Studio only shows apps made available for TV launch.
+2. Lautan uses an illustrated manta ray and an angled vertical list. Petak uses a clock and a three-column grid. Ufuk puts six shortcuts in a horizontal dock below a sunset. Press Left or Right to move across the dock and through pages in All apps. Rimba has three rows of two shortcuts beside a forest scene. Use Up and Down for rows and Left and Right for columns. Each of the four layouts remembers its own colour. There are five palettes per layout.
+3. The first four apps are favourites. Open **All apps**, move right in Ufuk or down in the other layouts to reach later pages and hold OK to move an app to the front. This changes the saved order. Back returns to the home shortcuts. Studio only shows apps made available for TV launch.
 4. For shortcuts press Menu or move up from the top row and press OK. Lautan also accepts left or right. With fewer than four installed apps, empty positions are skipped.
 5. Select **Settings → Run setup again** in Studio. In Home open **Look & layout → Run setup again**. Existing Home installations with launch history skip first-run setup. Fixed layouts hide grid size, compact layout and wallpaper controls. Daily reading moves to the quick menu if enabled.
 
@@ -30,9 +30,9 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 
 **Glass TV Studio**
 
-*Two TV layouts, four favourite apps and a home screen that works offline.*
+*Four TV layouts, four favourite apps and a home screen that works offline.*
 
-Choose the sweeping blue of Lautan or the quiet grid of Petak. Pick a colour, pin the apps your household uses most and reach the rest from All apps. Everything works with a directional remote. Reduce motion for gentler navigation.
+Choose the sweeping blue of Lautan, the quiet grid of Petak, the sunset dock of Ufuk or the forest view of Rimba. Pick a colour, pin the apps your household uses most and reach the rest from All apps. Everything works with a directional remote. Reduce motion for gentler navigation.
 
 Studio runs offline and has no ads, subscriptions or account sign-in. It launches TV apps already installed on your device. Streaming services, content and subscriptions are separate. Some TVs allow you to choose Studio as your default home. On others, launch it from Apps.
 

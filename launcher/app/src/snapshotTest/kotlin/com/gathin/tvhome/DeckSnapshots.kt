@@ -21,14 +21,14 @@ class DeckSnapshots {
         renderingMode = com.android.ide.common.rendering.api.SessionParams.RenderingMode.NORMAL,
     )
 
-    private fun render(sea: Boolean, palette: String, studio: Boolean = false) {
+    private fun render(sea: Boolean, palette: String, studio: Boolean = false, look: String = if (sea) "lautan" else "petak") {
         val labels = listOf("Cinema", "Music", "Live TV", "Photos")
         val icons = listOf(R.drawable.ic_play, R.drawable.ic_music, R.drawable.ic_livetv, R.drawable.ic_appearance)
-        val deck = HomeDeck(paparazzi.context, DeckStyle(sea, palette), "en", false, object : HomeDeck.Host {
+        val deck = HomeDeck(paparazzi.context, DeckStyle(look, palette), "en", false, object : HomeDeck.Host {
             override fun count() = labels.size
             override fun label(index:Int) = labels[index]
             override fun art(index:Int) = paparazzi.context.getDrawable(icons[index])!!.mutate().apply {
-                setTint(if (sea && index==0) 0xff041544.toInt() else if (sea || index==0 || palette=="ink") -1 else 0xff285949.toInt())
+                setTint(if (look=="ufuk" || look=="rimba") { if(index==0) 0xff102235.toInt() else -1 } else if (sea && index==0) 0xff041544.toInt() else if (sea || index==0 || palette=="ink") -1 else 0xff285949.toInt())
             }
             override fun open(index:Int, source: View) {}
             override fun pin(index:Int) {}
@@ -51,6 +51,8 @@ class DeckSnapshots {
         } else paparazzi.snapshot(deck)
     }
 
+    @Test fun ufuk() = render(false, "aprikot", look="ufuk")
+    @Test fun rimba() = render(false, "lumut", look="rimba")
     @Test fun lautan() = render(true, "biru")
     @Test fun petak() = render(false, "paper")
     @Test fun ink() = render(false, "ink")

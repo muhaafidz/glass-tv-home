@@ -16,8 +16,8 @@ final class Tenang {
 
     static final String MALAM = "malam", SENJA = "senja", EMBUN = "embun", AUTO = "auto";
     /** Looks (docs/LAYOUT-RESEARCH.md): Tenang uses the palettes above; Lautan and Sorot have their own colours. */
-    static final String LOOK_TENANG = "tenang", LOOK_LAUTAN = "lautan", LOOK_PETAK = "petak", LOOK_SOROT = "sorot";
-    static final String[] LOOKS = {LOOK_TENANG, LOOK_LAUTAN, LOOK_PETAK, LOOK_SOROT};
+    static final String LOOK_TENANG = "tenang", LOOK_LAUTAN = "lautan", LOOK_PETAK = "petak", LOOK_UFUK = "ufuk", LOOK_RIMBA = "rimba", LOOK_SOROT = "sorot";
+    static final String[] LOOKS = {LOOK_TENANG, LOOK_LAUTAN, LOOK_PETAK, LOOK_UFUK, LOOK_RIMBA, LOOK_SOROT};
 
     /**
      * Each look's palettes, in the order Settings → Warna cycles them. The first of Lautan and Sorot is the
@@ -101,7 +101,7 @@ final class Tenang {
     static String normaliseLook(String look) {
         if (look == null) return LOOK_TENANG;
         String l = look.trim().toLowerCase(java.util.Locale.ROOT);
-        return LOOK_LAUTAN.equals(l) || LOOK_PETAK.equals(l) || LOOK_SOROT.equals(l) ? l : LOOK_TENANG;
+        return LOOK_LAUTAN.equals(l) || LOOK_PETAK.equals(l) || landscape(l) || LOOK_SOROT.equals(l) ? l : LOOK_TENANG;
     }
 
     /** The look: Settings (theme_prefs "look"), else the theme's config.json "look", else Tenang. */
@@ -124,7 +124,7 @@ final class Tenang {
      * Picking a Tenang mode sets look=tenang and the palette; picking a look keeps the palette as it was,
      * so going back to Tenang returns exactly the old look.
      */
-    static final String[] CHOICES = {AUTO, MALAM, SENJA, EMBUN, LOOK_LAUTAN, LOOK_PETAK, LOOK_SOROT};
+    static final String[] CHOICES = {AUTO, MALAM, SENJA, EMBUN, LOOK_LAUTAN, LOOK_PETAK, LOOK_UFUK, LOOK_RIMBA, LOOK_SOROT};
 
     static String choice(Context ctx) {
         String look = look(ctx);
@@ -140,7 +140,7 @@ final class Tenang {
 
     static void setChoice(Context ctx, String choice) {
         android.content.SharedPreferences.Editor e = ctx.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit();
-        if (LOOK_LAUTAN.equals(choice) || LOOK_PETAK.equals(choice) || LOOK_SOROT.equals(choice)) {
+        if (LOOK_LAUTAN.equals(choice) || LOOK_PETAK.equals(choice) || landscape(choice) || LOOK_SOROT.equals(choice)) {
             e.putString("look", choice);
         } else {
             e.putString("look", LOOK_TENANG).putString("palette", normaliseMode(choice));
@@ -188,8 +188,15 @@ final class Tenang {
             case "pasir": return en ? "Warm sand and coffee" : "Pasir dan kopi yang hangat";
             case LOOK_TENANG: return en ? "Calm: colours that follow the day" : "Tenang: warna yang mengikut hari";
             case LOOK_LAUTAN: return en ? "Deep sea: slanted list left, Islamic info right" : "Laut dalam: senarai condong kiri, maklumat Islam kanan";
+            case LOOK_UFUK: return en ? "Horizontal dock at sunset" : "Dok mendatar ketika senja";
+            case LOOK_RIMBA: return en ? "Two columns beside a forest" : "Dua lajur di tepi hutan";
             case LOOK_PETAK: return en ? "Six tiles with four favourites" : "Enam petak dengan empat kegemaran";
             case LOOK_SOROT: return en ? "Spotlight: the focused app colours the screen" : "Sorot: warna aplikasi memenuhi skrin";
+            case "aprikot": return en ? "Warm apricot and twilight" : "Aprikot dan senja";
+            case "lumut": return en ? "Moss green and pale lime" : "Hijau lumut dan limau";
+            case "lagun": return en ? "Deep blue and turquoise" : "Biru tua dan firus";
+            case "nila": return en ? "Indigo and lavender" : "Nila dan ungu lembut";
+            case "madu": return en ? "Amber and gold" : "Ambar dan emas";
             case "karang": return en ? "Reef teal with coral" : "Biru karang dengan oren karang";
             case "bulan": return en ? "Midnight navy with gold" : "Biru tengah malam dengan emas";
             case "zamrud": return en ? "Emerald with yellow" : "Zamrud dengan kuning";
@@ -230,7 +237,12 @@ final class Tenang {
         }
     }
 
+    static boolean landscape(String look) {
+        return LOOK_UFUK.equals(look) || LOOK_RIMBA.equals(look);
+    }
+
     static String[] palettesOf(String look) {
+        if (landscape(look)) return DeckStyle.colors(look);
         if (LOOK_PETAK.equals(look)) return DeckStyle.PAPER;
         if (LOOK_LAUTAN.equals(look)) return LAUTAN_PALETTES;
         if (LOOK_SOROT.equals(look)) return SOROT_PALETTES;
@@ -265,7 +277,7 @@ final class Tenang {
 
     // ---- A look per profile: each profile remembers its own look and palettes ----
 
-    private static final String[] PROFILE_KEYS = {"look", "palette", "lautan_palette", "petak_palette", "sorot_palette"};
+    private static final String[] PROFILE_KEYS = {"look", "palette", "lautan_palette", "petak_palette", "ufuk_palette", "rimba_palette", "sorot_palette"};
 
     /** Saves the current look and palettes as the active profile's own. */
     static void saveForProfile(Context ctx) {
@@ -325,6 +337,7 @@ final class Tenang {
                 return;
             }
             theme.applyStyle(R.style.ThemeOverlay_Tenang_Malam, true);
+            if (landscape(look)) return;
             theme.applyStyle(LOOK_LAUTAN.equals(look) ? R.style.ThemeOverlay_Look_Lautan : R.style.ThemeOverlay_Look_Sorot, true);
             int colours = lookPaletteOverlay(key.substring(colon + 1));
             if (colours != 0) theme.applyStyle(colours, true);

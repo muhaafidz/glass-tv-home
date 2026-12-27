@@ -54,6 +54,7 @@ final class HomeDeck extends FrameLayout {
         bold=getResources().getFont(R.font.outfit_bold);
         setClipChildren(false);
         if (style.sea) setBackground(style.ocean(ctx));
+        else if (style.dock || style.forest) setBackground(new Landscape(style));
         else setBackgroundColor(style.background);
         boolean sea=style.sea;
         brand=label(this, "glass tv", 23,bold,style.text,52,34,302,40);
@@ -72,7 +73,9 @@ final class HomeDeck extends FrameLayout {
             if (e.getAction()==KeyEvent.ACTION_DOWN) focusCurrent();
             return true;
         });
-        clock=label(this,"",sea?69:62,sea?bold:light,style.text,sea?586:50,sea?353:156,sea?318:276,82);
+        if (style.dock || style.forest) {
+            clock=label(this,"",style.dock?98:84,light,style.text,50,82,390,116);
+        } else clock=label(this,"",sea?69:62,sea?bold:light,style.text,sea?586:50,sea?353:156,sea?318:276,82);
         clock.setLetterSpacing(-.046f);
         if (sea) {
             clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
@@ -80,12 +83,13 @@ final class HomeDeck extends FrameLayout {
             clock.setPadding(0,0,px(8),0);
             clock.setShadowLayer(px(8),0,px(2),0x99001642);
         }
-        date=label(this,"",16,regular,style.text,sea?607:54,sea?428:236,sea?296:255,28);
+        if (style.dock || style.forest) date=label(this,"",19,bold,style.text,56,194,370,32);
+        else date=label(this,"",16,regular,style.text,sea?607:54,sea?428:236,sea?296:255,28);
         if (sea) date.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         counter=label(this,"",14,bold,style.accent,54,472,375,35);
         info=label(this,"",16,regular,style.text,430,472,476,35);
         info.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        if (!sea) {
+        if (!sea && !style.forest) {
             View line=new View(ctx);
             line.setBackgroundColor((style.text & 0xffffff)|0x30000000);
             addView(line,rect(53,458,854,1));
@@ -99,15 +103,23 @@ final class HomeDeck extends FrameLayout {
             if (sea) {
                 cell.setRotation(-4.5f);
                 addView(cell,rect(66-i*4,104+56*i,366,56));
-            } else addView(cell,rect(333+(i%3)*196,119+(i/3)*161,180,145));
+            } else if (style.dock) addView(cell,rect(54+i*144,325,132,114));
+            else if (style.forest) addView(cell,rect(456+(i%2)*231,117+(i/2)*108,219,90));
+            else addView(cell,rect(333+(i%3)*196,119+(i/3)*161,180,145));
             ImageView art=icons[i]=new ImageView(ctx);
             art.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            cell.addView(art,sea?rect(21,10,41,36):rect(20,17,74,60));
-            TextView name=names[i]=label(cell,"",sea?29:19,bold,style.text,
+            cell.addView(art,style.dock?rect(39,13,54,50):style.forest?rect(17,21,48,48):sea?rect(21,10,41,36):rect(20,17,74,60));
+            TextView name;
+            if (style.dock) {
+                name=label(cell,"",17,bold,style.text,8,65,116,38);
+                name.setGravity(Gravity.CENTER);
+            } else if (style.forest) name=label(cell,"",18,bold,style.text,76,0,128,90);
+            else name=label(cell,"",sea?29:19,bold,style.text,
                     sea?73:19,sea?0:88,sea?270:142,sea?56:41);
+            names[i]=name;
             name.setLetterSpacing(sea?-.035f:-.012f);
             if (sea) name.getPaint().setTextSkewX(-.16f);
-            name.setAutoSizeTextTypeUniformWithConfiguration(px(sea?17:14),px(sea?30:20),1,TypedValue.COMPLEX_UNIT_PX);
+            name.setAutoSizeTextTypeUniformWithConfiguration(px(sea?17:14),px(sea?30:style.dock?17:20),1,TypedValue.COMPLEX_UNIT_PX);
             cell.setOnClickListener(v->activate(slot));
             cell.setOnLongClickListener(v->{
                 int app=appIndex(slot);
@@ -201,7 +213,7 @@ final class HomeDeck extends FrameLayout {
         if (style.sea) {
             cell.setBackground(focused?new Blade():null);
         } else {
-            cell.setBackground(DeckStyle.box(focused?style.accent:style.tile,px(16),
+            cell.setBackground(DeckStyle.box(focused?style.accent:style.tile,px(style.forest?45:style.dock?24:16),
                     focused?px(3):0,style.text));
         }
         cell.animate().cancel();
@@ -235,13 +247,13 @@ final class HomeDeck extends FrameLayout {
         int dy=key==KeyEvent.KEYCODE_DPAD_UP?-1:key==KeyEvent.KEYCODE_DPAD_DOWN?1:0;
         if (dx==0 && dy==0) return false;
         if (event.getAction()!=KeyEvent.ACTION_DOWN) return true;
-        int cols=style.sea?1:3;
+        int cols=style.sea?1:style.dock?6:style.forest?2:3;
         if (style.sea && dx!=0) {
             if (event.getRepeatCount()==0) host.tools();
             return true;
         }
         if (dy<0 && selected<cols) { status.requestFocus(); return true; }
-        int next=library ? DeckNav.step(selected,cols,host.count(),dx,dy)
+        int next=library ? DeckNav.library(selected,cols,host.count(),dx,dy)
                 : DeckNav.home(selected,cols,host.count(),dx,dy);
         if (next<0) {status.requestFocus();return true;}
         if (next!=selected) {

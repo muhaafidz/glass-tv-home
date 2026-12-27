@@ -47,8 +47,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     }
 
     private void drawHome() {
-        boolean sea="lautan".equals(look);
-        deck=new HomeDeck(this,new DeckStyle(sea,prefs.getString(look,sea?"biru":"paper")),language,!reduced,this);
+        deck=new HomeDeck(this,new DeckStyle(look,prefs.getString(look,DeckStyle.colors(look)[0])),language,!reduced,this);
         setContentView(deck);
         deck.focusCurrent();
         handler.removeCallbacks(tick);
@@ -135,23 +134,22 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     }
     public void settings() {
         String[] rows={tr("Layout","Susun atur","Tata letak")+"    /    "+look,
-            tr("Colour","Warna","Warna")+"    /    "+prefs.getString(look,"lautan".equals(look)?"biru":"paper"),
+            tr("Colour","Warna","Warna")+"    /    "+prefs.getString(look,DeckStyle.colors(look)[0]),
             tr("Reduce motion","Kurangkan gerakan","Kurangi gerakan")+"    /    "+(reduced?tr("On","Aktif","Aktif"):tr("Off","Mati","Mati")),
             tr("Default home","Pelancar utama","Peluncur utama"),
             tr("Run setup again","Ulang persediaan","Ulang pengaturan"),
             tr("Licences","Lesen","Lisensi")};
         choose("Glass TV Studio",rows,-1,i->{
-            boolean sea="lautan".equals(look);
             switch(i) {
                 case 0:
-                    choose(rows[0],new String[]{"Lautan","Petak"},sea?0:1,n->{
-                        look=n==0?"lautan":"petak";
+                    choose(rows[0],new String[]{"Lautan","Petak","Ufuk","Rimba"},Arrays.asList(DeckStyle.LOOKS).indexOf(look),n->{
+                        look=DeckStyle.LOOKS[n];
                         prefs.edit().putString("look",look).apply();
                         drawHome();
                     });
                     break;
                 case 1:
-                    String[] colors=sea?DeckStyle.SEA:DeckStyle.PAPER;
+                    String[] colors=DeckStyle.colors(look);
                     choose(rows[1],colors,Arrays.asList(colors).indexOf(prefs.getString(look,colors[0])),n->{
                         prefs.edit().putString(look,colors[n]).apply();
                         drawHome();

@@ -4,10 +4,19 @@ package com.gathin.tvhome;
 final class DeckNav {
     static final int SIZE = 6;
     static int home(int at, int columns, int apps, int dx, int dy) {
+        if (columns==6 && dx!=0) {
+            if (at==4 && dx<0) return apps==0?4:Math.min(3,apps-1);
+            if (at<4 && dx>0 && at+1>=apps) return 4;
+        }
         int next=step(at,columns,SIZE,dx,dy);
         if (next>=4 || next<apps) return next;
         if (dy<0) return apps-1;
         return dy>0 ? 4 : at;
+    }
+
+    static int library(int at,int columns,int count,int dx,int dy) {
+        if (columns==6 && dx!=0) return Math.max(0,Math.min(count-1,at+dx));
+        return step(at,columns,count,dx,dy);
     }
 
     static int step(int at, int columns, int count, int dx, int dy) {

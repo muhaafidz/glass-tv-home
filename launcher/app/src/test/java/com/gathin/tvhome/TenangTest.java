@@ -72,7 +72,9 @@ public class TenangTest {
         assertEquals("embun", Tenang.nextChoice("senja"));
         assertEquals("lautan", Tenang.nextChoice("embun"));
         assertEquals("petak", Tenang.nextChoice("lautan"));
-        assertEquals("sorot", Tenang.nextChoice("petak"));
+        assertEquals("ufuk", Tenang.nextChoice("petak"));
+        assertEquals("rimba", Tenang.nextChoice("ufuk"));
+        assertEquals("sorot", Tenang.nextChoice("rimba"));
         assertEquals("auto", Tenang.nextChoice("sorot"));
         assertEquals("malam", Tenang.nextChoice("rubbish"));
     }

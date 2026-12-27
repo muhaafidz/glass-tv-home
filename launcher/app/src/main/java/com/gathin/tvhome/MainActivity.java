@@ -268,7 +268,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (islamicShelf != null) islamicShelf.setVisibility(View.GONE);
         heroShelf.setVisibility(View.GONE);
         String look = Tenang.look(this);
-        deck = new HomeDeck(this, new DeckStyle("lautan".equals(look), Tenang.paletteOf(this, look)),
+        deck = new HomeDeck(this, new DeckStyle(look, Tenang.paletteOf(this, look)),
                 AppLanguage.getLanguage(this), !reducedMotion, new HomeDeck.Host() {
             public int count() { return adapter.lastMovable()+1; }
             public String label(int i) { return adapter.nameAt(i); }

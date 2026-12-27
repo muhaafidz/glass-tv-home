@@ -25,8 +25,8 @@ final class Swatches {
 
     /** {deep background, upper background, accent} of a palette, straight from its theme overlay. */
     static int[] colours(Context ctx, String look, String palette) {
-        if (Tenang.LOOK_PETAK.equals(look)) {
-            DeckStyle s = new DeckStyle(false, palette);
+        if (Tenang.LOOK_PETAK.equals(look) || Tenang.landscape(look)) {
+            DeckStyle s = new DeckStyle(look, palette);
             return new int[]{s.background, s.tile, s.accent};
         }
         int style;
