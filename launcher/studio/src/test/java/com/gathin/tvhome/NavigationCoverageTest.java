@@ -10,6 +10,12 @@ public class NavigationCoverageTest {
             check(cols,apps,false);
         }
     }
+    @Test public void largeLibrariesRemainReachable(){
+        for(int cols:new int[]{1,2,3,6})for(int count:new int[]{101,250,500,999,1000,1001,10000}){
+            check(cols,count,true);
+            check(cols,count,false);
+        }
+    }
     static void check(int cols,int apps,boolean library){
         Set<Integer> seen=new HashSet<>();
         Queue<Integer> queue=new ArrayDeque<>(); queue.add(0);

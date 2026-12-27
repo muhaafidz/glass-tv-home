@@ -3,6 +3,14 @@ package com.gathin.tvhome;
 /** Home reserves its last two slots for the library and settings. Library pages hold six apps. */
 final class DeckNav {
     static final int SIZE = 6;
+    static int page(int at,int count,int direction) {
+        if(count<=0)return -1;
+        int current=at/SIZE;
+        int target=current+direction;
+        if(target<0 || target>(count-1)/SIZE)return at;
+        return Math.min(count-1,target*SIZE+at%SIZE);
+    }
+
     static int home(int at, int columns, int apps, int dx, int dy) {
         if (columns==6 && dx!=0) {
             if (at==4 && dx<0) return apps==0?4:Math.min(3,apps-1);

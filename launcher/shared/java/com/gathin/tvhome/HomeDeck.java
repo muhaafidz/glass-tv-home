@@ -54,8 +54,10 @@ final class HomeDeck extends FrameLayout {
             if(i>=4 && !library){library=true;homeSlot=4;}
             break;
         }
+        // Removing a focused tile can make Android give focus to the header during bind.
+        boolean inHeader=status.hasFocus();
         bind();
-        if(!status.hasFocus()) focusCurrent();
+        if(!inHeader) focusCurrent();
     }
 
     HomeDeck(Context ctx, DeckStyle style, String lang, boolean motion, Host host) {
@@ -72,6 +74,7 @@ final class HomeDeck extends FrameLayout {
         setBackground(style.artwork(ctx));
         boolean sea=style.sea;
         brand=label(this, "glass tv", 23,bold,style.text,52,34,302,40);
+        brand.setAutoSizeTextTypeUniformWithConfiguration(px(14),px(23),1,TypedValue.COMPLEX_UNIT_PX);
         brand.setLetterSpacing(-.045f);
         status=label(this,"",16,regular,style.text,422,34,486,40);
         status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
@@ -139,12 +142,20 @@ final class HomeDeck extends FrameLayout {
             } else if (style.forest) name=label(cell,"",18,bold,style.text,76,0,128,90);
             else name=label(cell,"",sea?29:19,bold,style.text,
                     sea?73:19,sea?0:88,sea?270:142,sea?56:41);
+            if(style.dock || style.forest){
+                name.setSingleLine(false);
+                name.setMaxLines(2);
+            }
             names[i]=name;
             name.setLetterSpacing(sea?-.035f:-.012f);
             if (sea) name.getPaint().setTextSkewX(-.16f);
             name.setAutoSizeTextTypeUniformWithConfiguration(px(sea?17:14),px(sea?30:style.dock?17:20),1,TypedValue.COMPLEX_UNIT_PX);
             cell.setOnClickListener(v->activate(slot));
             cell.setOnLongClickListener(v->{
+                if(!library && slot==4 && host.count()>0){
+                    showIndex();
+                    return true;
+                }
                 int app=appIndex(slot);
                 if (app<0) return false;
                 host.pin(app);
@@ -224,14 +235,15 @@ final class HomeDeck extends FrameLayout {
         updateStatus();
         brand.setVisibility(minimal&&!library?INVISIBLE:VISIBLE);
         counter.setVisibility(minimal&&!library&&!empty?INVISIBLE:VISIBLE);
-        brand.setText(library?tr("All apps","Semua aplikasi","Semua aplikasi"):"glass tv");
+        String all=tr("All apps","Semua aplikasi","Semua aplikasi");
+        brand.setText(library?all+"   ·   "+(1+selected/DeckNav.SIZE)+" / "+(1+(host.count()-1)/DeckNav.SIZE):"glass tv");
         for(int i=0;i<cells.length;i++){
             int app=appIndex(i);
             keys[i]=app<0?null:host.key(app);
             boolean show=app>=0 || (!library && (i==5 || (i==4 && !empty)));
             cells[i].setVisibility(show?VISIBLE:INVISIBLE);
             if (!show) { icons[i].setImageDrawable(null); continue; }
-            String text=app>=0?host.label(app):i==4?tr("All apps","Semua aplikasi","Semua aplikasi"):
+            String text=app>=0?host.label(app):i==4?all+" · "+host.count():
                     tr("Settings","Tetapan","Pengaturan");
             if(!minimal && app>=0 && host.pinned(app)) text="★ "+text;
             names[i].setText(style.sea?text.toUpperCase(Locale.forLanguageTag(lang)):text);
@@ -285,8 +297,8 @@ final class HomeDeck extends FrameLayout {
         int count=library?host.count():Math.min(4,host.count())+2;
         int at=library || selected<4?selected:count-6+selected;
         String hint=!library && selected==5?tr("OK for settings","OK untuk tetapan","OK untuk pengaturan"):
-                !library && selected==4?tr("OK for all apps","OK untuk semua aplikasi","OK untuk semua aplikasi"):
-                library && host.count()>6 ? (style.dock?"←   →":"↑   ↓") :
+                !library && selected==4?tr("OK to browse · Hold OK for A–Z","OK untuk lihat · Tahan OK untuk A–Z","OK untuk lihat · Tahan OK untuk A–Z"):
+                library && host.count()>6 ? (style.dock?"←   →   ":"↑   ↓   ")+tr("Hold OK for options","Tahan OK untuk pilihan","Tahan OK untuk opsi") :
                 tr("Hold OK for options","Tahan OK untuk pilihan","Tahan OK untuk opsi");
         counter.setText(String.format(Locale.ROOT,"%02d  /  %02d     ·     %s",at+1,count,hint));
     }
@@ -300,10 +312,44 @@ final class HomeDeck extends FrameLayout {
         else android.widget.Toast.makeText(getContext(),tr("No TV apps installed","Tiada aplikasi TV","Belum ada aplikasi TV"),android.widget.Toast.LENGTH_SHORT).show();
     }
 
-    private void openLibrary(){
+    private void showIndex(){
+        AppIndex index=new AppIndex(Locale.forLanguageTag(lang));
+        for(int i=0;i<host.count();i++)index.add(host.key(i),host.label(i));
+        if(index.labels.size()<=36 || index.groups.size()<2){
+            showGroup(index,null);
+            return;
+        }
+        String[] groups=index.groups.keySet().toArray(new String[0]);
+        String[] rows=new String[groups.length];
+        for(int i=0;i<groups.length;i++)rows[i]=groups[i]+"    ·    "+index.groups.get(groups[i]).size();
+        new android.app.AlertDialog.Builder(getContext())
+                .setTitle(tr("All apps","Semua aplikasi","Semua aplikasi")+"   ·   A–Z")
+                .setItems(rows,(dialog,which)->showGroup(index,groups[which])).show();
+    }
+
+    private void showGroup(AppIndex index,String group){
+        java.util.List<String> ids=index.sorted(group);
+        String[] rows=new String[ids.size()];
+        for(int i=0;i<rows.length;i++)rows[i]=index.labels.get(ids.get(i));
+        new android.app.AlertDialog.Builder(getContext())
+                .setTitle(tr("All apps","Semua aplikasi","Semua aplikasi")+"   ·   "+(group==null?"A–Z":group))
+                .setItems(rows,(dialog,which)->{
+                    for(int i=0;i<host.count();i++)if(ids.get(which).equals(host.key(i))){
+                        openLibrary(i);
+                        return;
+                    }
+                    android.widget.Toast.makeText(getContext(),tr("App unavailable","Aplikasi tiada","Aplikasi tidak tersedia"),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void openLibrary(){openLibrary(0);}
+
+    void openLibrary(int index){
+        if(index<0 || index>=host.count())return;
         homeSlot=4;
         library=true;
-        selected=0;
+        selected=index;
         bind();
         focusCurrent();
     }
@@ -311,7 +357,9 @@ final class HomeDeck extends FrameLayout {
     private boolean move(int key,KeyEvent event) {
         int dx=key==KeyEvent.KEYCODE_DPAD_LEFT?-1:key==KeyEvent.KEYCODE_DPAD_RIGHT?1:0;
         int dy=key==KeyEvent.KEYCODE_DPAD_UP?-1:key==KeyEvent.KEYCODE_DPAD_DOWN?1:0;
-        if (dx==0 && dy==0) return false;
+        int page=key==KeyEvent.KEYCODE_PAGE_DOWN || key==KeyEvent.KEYCODE_CHANNEL_DOWN?1:
+                key==KeyEvent.KEYCODE_PAGE_UP || key==KeyEvent.KEYCODE_CHANNEL_UP?-1:0;
+        if (dx==0 && dy==0 && (!library || page==0)) return false;
         if (event.getAction()!=KeyEvent.ACTION_DOWN) return true;
         int cols=style.sea?1:style.dock?6:style.forest?2:3;
         if(empty) {
@@ -322,8 +370,8 @@ final class HomeDeck extends FrameLayout {
             if (event.getRepeatCount()==0) host.tools();
             return true;
         }
-        if (dy<0 && selected<cols) { status.requestFocus(); return true; }
-        int next=library ? DeckNav.library(selected,cols,host.count(),dx,dy)
+        if (dy<0 && (style.dock || selected<cols)) { status.requestFocus(); return true; }
+        int next=page!=0?DeckNav.page(selected,host.count(),page):library ? DeckNav.library(selected,cols,host.count(),dx,dy)
                 : DeckNav.home(selected,cols,host.count(),dx,dy);
         if (next<0) {status.requestFocus();return true;}
         if (next!=selected) {

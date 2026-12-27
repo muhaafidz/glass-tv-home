@@ -38,11 +38,14 @@ final class ShelfOrder {
         group.remove(id);
         group.add(to,id);
         List<String> store=pinned?pins:order;
-        store.removeAll(group);
+        store.removeAll(new HashSet<>(group));
         store.addAll(0,group);
     }
     <T> void apply(List<T> apps,java.util.function.Function<T,String> id) {
-        apps.removeIf(a->hidden.contains(id.apply(a)));
+        if(!hidden.isEmpty()){
+            Set<String> excluded=new HashSet<>(hidden);
+            apps.removeIf(a->excluded.contains(id.apply(a)));
+        }
         Map<String,Integer> rank=new HashMap<>();
         Set<String> visible=new HashSet<>();
         for(T item:apps)visible.add(id.apply(item));

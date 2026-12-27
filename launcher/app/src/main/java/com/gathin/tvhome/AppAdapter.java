@@ -187,6 +187,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
      *
      * @return whether the tiles were rebuilt
      */
+    private final TileIds tileIds=new TileIds();
     private final Map<String,Integer> positions=new HashMap<>();
     private final ArtworkCache artwork=new ArtworkCache();
     private final java.util.concurrent.ExecutorService decoder=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -224,6 +225,9 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                 listed.add(pkg);
             }
         }
+        Set<ComponentName> seen=new HashSet<>();
+        found.removeIf(ri->ri.activityInfo==null || !seen.add(
+                new ComponentName(ri.activityInfo.packageName,ri.activityInfo.name)));
         Map<String,String> labels=new HashMap<>();
         for(ResolveInfo ri:found){
             if(ri.activityInfo==null)continue;
@@ -258,8 +262,10 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         // Policy changes must invalidate the catalog even when installed packages are unchanged.
         parts.add(ProfileManager.getActiveProfile(ctx).id);
         parts.add(ctx.getResources().getConfiguration().getLocales().toLanguageTags());
-        parts.add(String.valueOf(ChildModeManager.isChildModeEnabled(ctx)));
-        parts.add(new java.util.TreeSet<>(ChildModeManager.getHiddenApps(ctx)).toString());
+        boolean child=ChildModeManager.isChildModeEnabled(ctx);
+        Set<String> blocked=child?new HashSet<>(ChildModeManager.getHiddenApps(ctx)):Collections.emptySet();
+        parts.add(String.valueOf(child));
+        parts.add(new java.util.TreeSet<>(blocked).toString());
         parts.add(arranged.toString());
         if(shelf!=null) {
             parts.add(shelf.pins.toString());
@@ -276,7 +282,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         for (ResolveInfo ri : found) {
             if (ri.activityInfo == null) continue;
             String pkg = ri.activityInfo.packageName;
-            if (pkg.equals(ctx.getPackageName()) || hidden.contains(pkg) || ChildModeManager.isAppHidden(ctx, pkg)) continue;
+            if (pkg.equals(ctx.getPackageName()) || hidden.contains(pkg) || blocked.contains(pkg)) continue;
             ComponentName component = new ComponentName(pkg, ri.activityInfo.name);
             Cards.Card card = cardByPkg.get(pkg);
             if (card != null && !card.component.equals(component)) continue;   // the card stands in for this tile
@@ -504,7 +510,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
 
     @Override
     public long getItemId(int position) {
-        return items.get(position).component.flattenToShortString().hashCode();
+        return tileIds.id(keyAt(position));
     }
 
     /** Stable key for the app at a position (its component), or null. */

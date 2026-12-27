@@ -11,6 +11,39 @@ public class DeckNavTest {
         assertEquals("aprikot",Tenang.normalisePalette("ufuk","lumut"));
         assertEquals("lumut",Tenang.normalisePalette("rimba","aprikot"));
     }
+    @Test public void indexPreservesDuplicateLabelsAndNonLatinNames(){
+        AppIndex index=new AppIndex(java.util.Locale.ENGLISH);
+        index.add("one","Zoo");
+        index.add("two","zebra");
+        index.add("three","Zoo");
+        index.add("four","7 news");
+        index.add("five","映画");
+        index.add("one","Duplicate activity");
+        assertEquals(5,index.sorted(null).size());
+        assertEquals(java.util.Arrays.asList("two","one","three"),index.sorted("Z"));
+        assertEquals("four",index.sorted("#").get(0));
+        assertEquals("five",index.sorted("映").get(0));
+    }
+    @Test public void collidingComponentHashesStillHaveUniqueStableIds(){
+        TileIds ids=new TileIds();
+        String first="org.test/.Aa", second="org.test/.BB";
+        assertEquals(first.hashCode(),second.hashCode());
+        long id=ids.id(first);
+        assertNotEquals(id,ids.id(second));
+        for(int i=0;i<10000;i++)assertEquals(i+2L,ids.id("app"+i));
+        assertEquals(id,ids.id(first));
+    }
+    @Test public void pageKeysClampShortPagesWithoutWrapping(){
+        assertEquals(-1,DeckNav.page(0,0,1));
+        for(int count:new int[]{1,4,6,7,11,12,13,99,100,101,999,1000,10001}){
+            for(int i=0;i<count;i++){
+                int prev=DeckNav.page(i,count,-1);
+                int next=DeckNav.page(i,count,1);
+                assertEquals(i<6?i:i-6,prev);
+                assertEquals(i/6==(count-1)/6?i:Math.min(count-1,i+6),next);
+            }
+        }
+    }
     @Test public void dockSkipsGapsInBothDirections() {
         assertEquals(4,DeckNav.home(4,6,0,-1,0));
         for (int n=1;n<=4;n++) {

@@ -20,8 +20,8 @@ android {
         applicationId 'com.gathin.tvhome'
         minSdk 26
         targetSdk 34
-        versionCode 85
-        versionName '8.0.0-rc6'
+        versionCode 86
+        versionName '8.0.0-rc7'
     }
 
     buildTypes {

@@ -1,6 +1,6 @@
 # Glass TV 8.0 · Android TV release candidate
 
-**Private testing only.** This branch builds 8.0.0-rc6. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
+**Private testing only.** This branch builds 8.0.0-rc7. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
 
 ## Which build to try
 
@@ -11,7 +11,7 @@
 | Home screens | Lautan, Petak, Ufuk, Rimba, Kaca, Senyap, Angkasa, Warisan | Lautan, Petak, Ufuk, Rimba, Kaca, Senyap, Angkasa, Warisan, Tenang, Sorot |
 | Apps | Installed TV apps exposing a Leanback launch activity | Existing app discovery, profiles and locks |
 | Local services | Clock and date | Includes network weather, prayer, daily reading and device tools |
-| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc6 |
+| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc7 |
 | Android | TV with Android 8 or later, targets API 36 | Android 8 or later, targets API 34 |
 
 Use Studio to try the design alongside an existing installation. Open it from Apps and leave default Home unchanged for the first test. Some manufacturers restrict launcher selection. If the TV supports it, use **Settings → Default home** to choose a launcher. Select the previous launcher again before removing Studio. Android settings names vary by device. Avoid disabling the original launcher. If the default picker is unavailable, open Studio as an app.
@@ -26,6 +26,16 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 4. Choose **Settings → My apps** for the full list. Restore a hidden app from **My apps → Restore hidden apps** in Home or **Hidden apps** in Studio. Hiding an icon does not uninstall an app. Child Mode has independent restrictions and Home requires its PIN to manage apps while active. App order is shared on the TV. Each edition keeps its own data.
 5. In all eight shared layouts, press Menu or move up from the first row to the top-right control and press OK. Use All apps to browse beyond the first four. Back returns to the shortcuts. Studio only shows apps with a TV launch activity.
 6. Select **Settings → Run setup again** in Studio. In Home open **Appearance → Run setup again**. Existing Home installations with launch history skip first-run setup. Fixed layouts hide grid size, compact layout and wallpaper controls. Daily reading moves to the quick menu if enabled.
+
+## RC7 · Browsing larger libraries
+
+The first four apps are shortcuts. All eight shared themes use **All apps** to show the entire visible library, six apps at a time. The number on the shortcut counts visible apps, including favourites. The library header shows the current page and total pages. The footer tracks the selected app. Tenang and Sorot keep their scrolling grids.
+
+- Press OK on **All apps** and keep moving down through rows, or right through a horizontal dock. Back returns to the shortcut.
+- Page Up and Page Down or Channel Up and Channel Down jump a page if Android forwards those keys.
+- Hold OK on **All apps** to browse alphabetically. Above 36 apps, pick a starting letter first if there are multiple groups. Numbers and symbols use **#**. Select an app to focus it in the library and press OK to launch. The picker leaves manual order intact.
+- Installed apps appear automatically if they are visible to the current profile and expose a supported launch activity. Studio shows Android TV activities. Hidden, disabled, restricted and phone-only apps may be absent.
+- RC7 uses version codes 86 for both launchers and 11 for the installer. Install only over matching test builds. No app data reset is required.
 
 ## RC6 themes and upgrade
 
@@ -69,7 +79,7 @@ Open **Settings → Features** in either edition. All four options start off, in
 - Weather and air quality have separate observation times. The dashboard dates the last good forecast. A dash indicates unavailable data. Studio remains offline and does not include those services.
 - Pair phone uploads with the current QR code. Closing the dialog ends that session. The link grants access to the corresponding transfer page, including photo management on the wallpaper page. Use only on trusted private Wi-Fi. HTTP does not encrypt traffic. Keep the QR and URL private.
 
-### Manual RC6 checks still required
+### Manual RC7 checks still required
 
 | Scenario | Expected result |
 |---|---|
@@ -128,4 +138,4 @@ The Studio release bundle is generated at `launcher/studio/build/outputs/bundle/
 - [ ] Verify cold start, first-run Back and Skip, reboot, focus restoration, app launch and return, long OK, removal of pinned apps, empty app list, 1–3 apps, 7+ apps and long labels on real remotes. Include a remote without a Menu button.
 - [ ] Check all three languages, 12/24-hour clocks, reduced motion, all palettes, overscan and readability at viewing distance on a low-memory 720p TV, a 1080p TV and a 4K device. Measure startup, heap and frame timing on hardware. Test sleep and wake.
 - [ ] Verify optional Home assignment and recovery on each advertised model. Test purchase, reinstall, signed upgrade and refund through the intended store. Publish support terms, device limits, privacy information and authentic device screenshots. Review the proposed icon, TV banner and feature art in `launcher/studio/branding`. Native previews in this repo use sample data.
-- [ ] Keep Home and the installer out of the Studio listing. Confirm commercial rights for network services and media. Review phone pairing, updates, privileged actions and signing separately before selling Home. See [RC6 verification](RC6-VERIFICATION.md).
+- [ ] Keep Home and the installer out of the Studio listing. Confirm commercial rights for network services and media. Review phone pairing, updates, privileged actions and signing separately before selling Home. See [RC7 verification](RC7-VERIFICATION.md).

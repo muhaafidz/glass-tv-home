@@ -80,4 +80,24 @@ public class ShelfOrderTest {
         assertFalse(FeatureRules.sameInstall(-1,40));
         assertFalse(FeatureRules.sameInstall(-1,-1));
     }
+
+    @Test public void largeCatalogKeepsPinsHiddenAppsAndManualOrder(){
+        ShelfOrder shelf=new ShelfOrder("app8999,app9998","app7000,app3000","");
+        java.util.List<String> apps=new java.util.ArrayList<>();
+        for(int i=0;i<10000;i++){
+            apps.add("app"+i);
+            if(i%2==1 && i!=8999)shelf.hidden.add("app"+i);
+        }
+        shelf.apply(apps,x->x);
+        assertEquals(5001,apps.size());
+        assertEquals("app8999",apps.get(0));
+        assertEquals("app9998",apps.get(1));
+        assertEquals("app7000",apps.get(2));
+        shelf.move(apps,"app9996","app7000");
+        apps.add("new");
+        shelf.apply(apps,x->x);
+        assertEquals("app9996",apps.get(2));
+        assertEquals("new",apps.get(5001));
+        assertEquals(apps.size(),new java.util.HashSet<>(apps).size());
+    }
 }

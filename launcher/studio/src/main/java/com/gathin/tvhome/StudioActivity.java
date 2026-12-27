@@ -137,14 +137,18 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             PackageManager pm=getPackageManager();
             Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
             List<Tile> found=new ArrayList<>();
+            Set<String> seen=new HashSet<>();
             for (ResolveInfo info:pm.queryIntentActivities(query,0)) {
-                if (!info.activityInfo.exported || getPackageName().equals(info.activityInfo.packageName)) continue;
+                if (info.activityInfo==null || !info.activityInfo.exported || getPackageName().equals(info.activityInfo.packageName)) continue;
                 if(request!=generation)return;
                 String key=new ComponentName(info.activityInfo.packageName,info.activityInfo.name).flattenToString();
+                if(!seen.add(key))continue;
                 Tile cached=previous.get(key);
                 try {found.add(cached!=null && Objects.equals(cached.source,info.activityInfo.applicationInfo.sourceDir)
                         ?cached:new Tile(info,pm));}
-                catch(android.content.res.Resources.NotFoundException ignored) {}
+                catch(RuntimeException missingLabel) {
+                    android.util.Log.w("GlassTV","Skipping unavailable TV activity",missingLabel);
+                }
             }
             found.sort(Comparator.comparing(a->a.label,String.CASE_INSENSITIVE_ORDER));
             handler.post(()->{
