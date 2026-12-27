@@ -53,8 +53,7 @@ public final class ModernSettingsDialog {
     private static final int TAB_PROFILE = 0;
     private static final int TAB_HOME_SCREEN = 1;
     private static final int TAB_APPEARANCE = 2;
-    private static final int TAB_STATUS_WEATHER = 3;
-    private static final int TAB_STANDBY = 4;
+    private static final int TAB_PRAYER = 3;
     private static final int TAB_REMOTE = 5;
     private static final int TAB_CHILD_MODE = 6;
     private static final int TAB_GENERAL = 7;
@@ -100,7 +99,7 @@ public final class ModernSettingsDialog {
         final boolean animateFocus = focusAnimations(activity);
 
         AlertDialog[] dialogHolder = new AlertDialog[1];
-        int[] activeTab = new int[]{TAB_PROFILE};
+        int[] activeTab = new int[]{TAB_APPEARANCE};
 
         final Handler renderHandler = new Handler(Looper.getMainLooper());
         final int[] renderedTab = new int[]{Integer.MIN_VALUE};
@@ -138,85 +137,20 @@ public final class ModernSettingsDialog {
 
         // Subtle dark translucent background for left pane
         GradientDrawable leftBg = new GradientDrawable();
-        leftBg.setColor(0x0D0F14);
+        leftBg.setColor(Design.BG1);
         leftCol.setBackground(leftBg);
 
         final LinearLayout profileCard = new LinearLayout(activity);
         final LinearLayout rightContent = new LinearLayout(activity);
 
-        // 1. Search Bar (Optimized Soap Bubble pill container)
-        LinearLayout searchBox = new LinearLayout(activity);
-        searchBox.setOrientation(LinearLayout.HORIZONTAL);
-        searchBox.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox.setPadding((int) (14 * density), 0, (int) (14 * density), 0);
-        searchBox.setFocusable(true);
-        searchBox.setClickable(true);
+        TextView heading = new TextView(activity);
+        heading.setText(copy(activity, "Settings", "Tetapan", "Pengaturan"));
+        heading.setTextSize(22);
+        heading.setTypeface(outfit, Typeface.BOLD);
+        heading.setTextColor(Design.TEXT);
+        heading.setPadding((int) (10*density), 0, 0, (int) (10*density));
+        leftCol.addView(heading);
 
-        GradientDrawable searchBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x14161D, 0x14161D}
-        );
-        searchBg.setCornerRadius(14 * density);
-        searchBg.setStroke((int) (1 * density), Design.alpha(Design.HAIRLINE, 0x33));
-        searchBox.setBackground(searchBg);
-
-        ImageView searchIcon = new ImageView(activity);
-        searchIcon.setImageResource(R.drawable.ic_search);
-        searchIcon.setColorFilter(Design.TEXT_MUTED);
-        LinearLayout.LayoutParams sIconLp = new LinearLayout.LayoutParams((int) (15 * density), (int) (15 * density));
-        sIconLp.setMarginEnd((int) (8 * density));
-        searchBox.addView(searchIcon, sIconLp);
-
-        TextView searchPrompt = new TextView(activity);
-        searchPrompt.setText(AppLanguage.strSettingsSearch(activity));
-        searchPrompt.setTextSize(12.5f);
-        searchPrompt.setTextColor(Design.TEXT_MUTED);
-        searchPrompt.setTypeface(outfit, Typeface.NORMAL);
-        searchBox.addView(searchPrompt);
-
-        GradientDrawable searchFocusBg = new GradientDrawable();
-        searchFocusBg.setColor(Design.alpha(Design.ACCENT, 0x1F));
-        searchFocusBg.setCornerRadius(14 * density);
-        searchFocusBg.setStroke((int) (2f * density), Design.ACCENT);
-
-        searchBox.setOnFocusChangeListener((v, hasFocus) -> {
-            v.setBackground(hasFocus ? searchFocusBg : searchBg);
-            searchPrompt.setTextColor(hasFocus ? Design.TEXT : Design.TEXT_MUTED);
-            searchIcon.setColorFilter(hasFocus ? Design.ACCENT : Design.TEXT_MUTED);
-            if (animateFocus) {
-                v.animate()
-                        .scaleX(hasFocus ? 1.02f : 1.0f)
-                        .scaleY(hasFocus ? 1.02f : 1.0f)
-                        .setInterpolator(hasFocus ? new OvershootInterpolator(1.4f) : new DecelerateInterpolator())
-                        .setDuration(hasFocus ? 160 : 100)
-                        .start();
-            }
-        });
-
-        searchBox.setOnClickListener(v -> {
-            SoundEffects.playSelect();
-            Toast.makeText(activity, "🔍 Carian Pantas Tetapan & Aplikasi", Toast.LENGTH_SHORT).show();
-        });
-
-        searchBox.setOnKeyListener((v, keyCode, event) -> {
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    profileCard.requestFocus();
-                    return true;
-                } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    if (flushTab[0] != null) flushTab[0].run();
-                    return focusRightPane(rightContent);
-                }
-            }
-            return false;
-        });
-
-        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (36 * density));
-        sbLp.topMargin = (int) (2 * density);
-        sbLp.bottomMargin = (int) (8 * density);
-        leftCol.addView(searchBox, sbLp);
-
-        // 2. Profile Card (User Profiles - No mention of backup)
         profileCard.setOrientation(LinearLayout.HORIZONTAL);
         profileCard.setGravity(Gravity.CENTER_VERTICAL);
         profileCard.setPadding((int) (10 * density), (int) (6 * density), (int) (10 * density), (int) (6 * density));
@@ -310,18 +244,14 @@ public final class ModernSettingsDialog {
         }
 
         List<NavItem> navItems = new ArrayList<>();
-        navItems.add(new NavItem(TAB_HOME_SCREEN, AppLanguage.strHomeScreen(activity), R.drawable.ic_home_screen, Design.SURFACE_RAISED));
-        navItems.add(new NavItem(TAB_APPEARANCE, AppLanguage.strAppearance(activity), R.drawable.ic_appearance, Design.SURFACE_RAISED));
-        navItems.add(new NavItem(TAB_STATUS_WEATHER, AppLanguage.strStatusBarWeather(activity), R.drawable.ic_screen_weather, Design.SURFACE_RAISED));
-        navItems.add(new NavItem(TAB_STANDBY, AppLanguage.strStandByMode(activity), R.drawable.ic_standby_clock, Design.SURFACE_RAISED));
-        navItems.add(new NavItem(TAB_REMOTE, AppLanguage.strRemoteAccessibility(activity), R.drawable.ic_remote, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_APPEARANCE, copy(activity, "Look & layout", "Rupa & susun atur", "Tema & tata letak"), R.drawable.ic_appearance, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_HOME_SCREEN, copy(activity, "Home & weather", "Utama & cuaca", "Beranda & cuaca"), R.drawable.ic_home_screen, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_PRAYER, copy(activity, "Prayer & location", "Solat & lokasi", "Salat & lokasi"), R.drawable.ic_screen_weather, Design.SURFACE_RAISED));
         navItems.add(new NavItem(TAB_CHILD_MODE, AppLanguage.strChildMode(activity), R.drawable.ic_shield_child, Design.SURFACE_RAISED));
-        navItems.add(new NavItem(TAB_GENERAL, AppLanguage.strGeneral(activity), R.drawable.ic_globe, Design.SURFACE_RAISED));
-        String tvLabel = AppLanguage.strTv(activity);
-        if (AppUpdateManager.isUpdateAvailable(activity)) {
-            tvLabel += " 🔴";
-        }
-        navItems.add(new NavItem(TAB_TV, tvLabel, R.drawable.ic_tv_display, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_REMOTE, copy(activity, "Remote & Home", "Butang Home", "Tombol Home"), R.drawable.ic_remote, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_GENERAL, copy(activity, "Device tools", "Alat peranti", "Alat perangkat"), R.drawable.ic_globe, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_TV, copy(activity, "About & updates", "Info & kemas kini", "Info & pembaruan")
+                + (AppUpdateManager.isUpdateAvailable(activity) ? "  •" : ""), R.drawable.ic_tv_display, Design.SURFACE_RAISED));
 
         Runnable[] renderRightPane = new Runnable[1];
 
@@ -376,7 +306,6 @@ public final class ModernSettingsDialog {
         profileCard.setOnKeyListener((v, keyCode, event) -> {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    searchBox.requestFocus();
                     return true;
                 } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                     if (!navItems.isEmpty() && navItems.get(0).rowView != null) {
@@ -396,7 +325,8 @@ public final class ModernSettingsDialog {
             activeSidebarView[0] = profileCard;
             activeTab[0] = TAB_PROFILE;
             updateSidebarSelection.run();
-            if (renderRightPane[0] != null) renderRightPane[0].run();
+            flushTab[0].run();
+            focusRightPane(rightContent);
         });
 
         for (int i = 0; i < navItems.size(); i++) {
@@ -438,7 +368,7 @@ public final class ModernSettingsDialog {
             // Label
             TextView lbl = new TextView(activity);
             lbl.setText(item.label);
-            lbl.setTextSize(13f);
+            lbl.setTextSize(15f);
             lbl.setTextColor(Design.TEXT);
             lbl.setTypeface(outfit, Typeface.NORMAL);
             row.addView(lbl);
@@ -473,7 +403,8 @@ public final class ModernSettingsDialog {
                 activeSidebarView[0] = row;
                 activeTab[0] = item.tabId;
                 updateSidebarSelection.run();
-                if (renderRightPane[0] != null) renderRightPane[0].run();
+                flushTab[0].run();
+                focusRightPane(rightContent);
             });
 
             LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (36 * density));
@@ -486,7 +417,16 @@ public final class ModernSettingsDialog {
         renderRightPane[0] = () -> {
             if (pendingRender[0] != null) renderHandler.removeCallbacks(pendingRender[0]);
             int tab = activeTab[0];
+            int restore = rightContent.indexOfChild(rightContent.getFocusedChild());
             rightContent.removeAllViews();
+            if (tab != TAB_PROFILE) {
+                for (NavItem item : navItems) {
+                    if (item.tabId == tab) addHeader(rightContent, outfit, item.label);
+                }
+            }
+            String look = Tenang.look(activity);
+            boolean sorot = Tenang.LOOK_SOROT.equals(look);
+            Runnable refresh = () -> renderRightPane[0].run();
 
             if (tab == TAB_PROFILE) {
                 // === TAB 0: PROFILES & MULTI-USER MANAGEMENT ===
@@ -571,7 +511,7 @@ public final class ModernSettingsDialog {
 
                 editNameCard.setOnFocusChangeListener((v, hasFocus) -> {
                     GradientDrawable g = new GradientDrawable();
-                    g.setColor(hasFocus ? Design.SURFACE_FOCUS : Design.SURFACE);
+                    g.setColor(hasFocus ? Design.SURFACE_FOCUS : Design.SURFACE_RAISED);
                     g.setCornerRadius(12 * density);
                     if (hasFocus) g.setStroke((int) (2f * density), Design.ACCENT);
                     v.setBackground(g);
@@ -742,250 +682,142 @@ public final class ModernSettingsDialog {
                 });
                 rightContent.addView(addUserBtn);
 
-                // Section 3: Your Photos
-                TextView tvPhotos = new TextView(activity);
-                tvPhotos.setText(AppLanguage.strYourPhotos(activity));
-                tvPhotos.setTextSize(11.5f);
-                tvPhotos.setTextColor(Design.TEXT_MUTED);
-                tvPhotos.setTypeface(outfit, Typeface.BOLD);
-                tvPhotos.setPadding(0, (int) (12 * density), 0, (int) (4 * density));
-                rightContent.addView(tvPhotos);
-
-                LinearLayout photoUploadRow = buildCardRow(activity, density, outfit, AppLanguage.strManagePhotosTitle(activity), AppLanguage.strManagePhotosSub(activity), () -> {
-                    SoundEffects.playSelect();
-                    activity.showCustomWallpaperManagerDialog();
-                });
-                rightContent.addView(photoUploadRow);
-
-            } else if (tab == TAB_HOME_SCREEN) {
-                // === TAB 1: HOME SCREEN (CONSOLIDATING CANDY BOX SETTINGS) ===
-                addHeader(rightContent, outfit, "Home Screen");
-
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "Rak Doa Harian & Waktu Solat", "Paparkan ayat pilihan & jadual solat waktu tempatan",
-                        activity.isIslamicShelfEnabled(), isChecked -> {
-                            activity.setIslamicShelfEnabled(isChecked);
-                        }));
-
-                boolean ayahShown = WeeklyAyah.shown(activity);
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "📖 Paparan Teks Di Atas Jadual Solat", "Papar Doa Harian atau Teks Minbar di atas jadual solat",
-                        ayahShown, isChecked -> {
-                            WeeklyAyah.setShown(activity, isChecked);
-                            activity.updateIslamicShelf();
-                        }));
-
-                int displayMode = MinbarManager.getDisplayMode(activity);
-                String selectedCapsule = displayMode == MinbarManager.MODE_MINBAR ? "✓ Teks Minbar" : "✓ Ayat Al-Quran";
-                rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
-                        "🕌 Pilihan Kandungan Paparan",
-                        "Pilih kandungan teks rohani antara Ayat Al-Quran atau Teks Minbar di atas jadual solat",
-                        selectedCapsule,
-                        () -> activity.showDisplayModeChoiceDialog(() -> {
-                            if (renderRightPane[0] != null) renderRightPane[0].run();
-                        })));
-
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "Papan Pemuka Cuaca & Kualiti Udara (AQI)", "Papar suhu live, cuaca dan status jerebu JAS",
-                        activity.isWeatherWidgetEnabled(), isChecked -> {
-                            activity.setWeatherWidgetEnabled(isChecked);
-                        }));
-
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "⚠️ Amaran Cuaca Buruk (Severe Weather Alert)",
-                        "Papar banner amaran ribut petir & hujan lebat sebelah widget cuaca",
-                        activity.isWeatherWarningEnabled(), isChecked -> {
-                            activity.setWeatherWarningEnabled(isChecked);
-                        }));
-
-                int curCols = activity.getDockColumns();
-                String dockSub = "Kapasiti ikon pada barisan dok utama (Semasa: " + curCols + " Aplikasi • Pilihan 4, 5, atau 6)";
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "📱 Bilangan Aplikasi Dok (Maksimum 6)", dockSub,
-                        () -> activity.showDockColumnsDialog(() -> {
-                            if (renderRightPane[0] != null) renderRightPane[0].run();
-                        })));
-
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "⚡ Animasi Antaramuka (UI Animations)",
-                        "Kesan 'spring glider' meluncur, zum ikon melantun & animasi peralihan skrin",
-                        activity.isAnimationsEnabled(), isChecked -> {
-                            activity.setAnimationsEnabled(isChecked);
-                        }));
-
-                boolean isLowSpecActive = DevicePerformance.isLowSpec(activity);
-                String lowSpecSub = isLowSpecActive
-                        ? "Aktif: Optimum untuk TV 1GB-2GB RAM • Ringan & lancar seperti Versi 3"
-                        : "Nyahaktif: Mod animasi penuh untuk peranti TV berprestasi tinggi";
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "🚀 Mod Kelancaran TV Rendah (Smooth Mode v3)",
-                        lowSpecSub,
-                        isLowSpecActive, isChecked -> {
-                            DevicePerformance.setOptimizationOverride(activity, isChecked);
-                            activity.setAnimationsEnabled(!isChecked);
-                            if (renderRightPane[0] != null) renderRightPane[0].run();
-                        }));
-
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🔊 Kesan Bunyi Antaramuka (UI Sound)", "Pilih bunyi pilihan: PS5, Nintendo Switch, Xbox, atau Matikan",
-                        activity::showSoundEffectsDialog));
-
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🕌 Tetapan & Pilihan Azan", "Konfigurasi audio azan Makkah/Madinah/KLCC & popup waktu solat",
-                        activity::showAzanSettingsDialog));
-
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "✨ Gemini AI Assistant", "Bantuan pintar AI dan pembantu suara peribadi",
-                        activity::showGeminiAssistantDialog));
-
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🧹 Kosongkan Cache TV (Clean TV Cache)", "Segarkan memori TV dan kosongkan fail sementara",
-                        activity::showCleanTvCacheDialog));
-
             } else if (tab == TAB_APPEARANCE) {
-                // === TAB 2: APPEARANCE ===
-                addHeader(rightContent, outfit, "Appearance");
-                boolean english = AppLanguage.LANG_EN.equals(AppLanguage.getLanguage(activity));
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        english ? "Focus layout · Preview" : "Susun atur Fokus · Pratonton",
-                        english ? "Compact clock and next prayer. Close settings to apply."
-                                : "Jam ringkas dan solat seterusnya. Tutup tetapan untuk melihat perubahan.",
-                        FocusLayout.enabled(activity), checked -> FocusLayout.set(activity, checked)));
-
-                // Tenang palette (docs/REVAMP.md P7): OK cycles Auto → Malam → Senja → Embun.
-                // Rupa: OK cycles the looks (Tenang → Lautan → Sorot). Warna: OK cycles the current look's palettes.
-                // Each look remembers its own palette, so switching back restores it.
-                final String curLook = Tenang.look(activity);
-                final String curPalette = Tenang.paletteOf(activity, curLook);
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🎨 Rupa: " + Tenang.label(activity, curLook),
-                        Tenang.describe(activity, curLook),
-                        () -> {
-                            Tenang.setLook(activity, Tenang.next(Tenang.LOOKS, curLook));
-                            if (renderRightPane[0] != null) renderRightPane[0].run();
+                String palette = Tenang.paletteOf(activity, look);
+                rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
+                        copy(activity, "Layout", "Susun atur", "Tata letak"),
+                        copy(activity, "Changes apply when you close settings", "Tutup tetapan untuk melihat perubahan", "Tutup pengaturan untuk melihat perubahan"),
+                        Tenang.label(activity, look), () -> choose(activity, Tenang.LOOKS, look, value -> {
+                            Tenang.setLook(activity, value);
+                            refresh.run();
+                        })));
+                LinearLayout colours = buildCardRow(activity, density, outfit,
+                        copy(activity, "Palette", "Warna", "Warna") + "  ·  " + Tenang.label(activity, palette),
+                        Tenang.describe(activity, palette), () -> choose(activity, Tenang.palettesOf(look), palette, value -> {
+                            Tenang.setPalette(activity, look, value);
+                            refresh.run();
                         }));
-                LinearLayout warnaCard = buildCardRow(activity, density, outfit,
-                        "🌈 Warna: " + Tenang.label(activity, curPalette)
-                                + "  (" + (java.util.Arrays.asList(Tenang.palettesOf(curLook)).indexOf(curPalette) + 1)
-                                + "/" + Tenang.palettesOf(curLook).length + ")",
-                        Tenang.describe(activity, curPalette),
-                        () -> {
-                            Tenang.setPalette(activity, curLook, Tenang.next(Tenang.palettesOf(curLook), curPalette));
-                            if (renderRightPane[0] != null) renderRightPane[0].run();
-                        });
-                warnaCard.addView(Swatches.row(activity, curLook, curPalette, density));   // choose by sight
-                rightContent.addView(warnaCard);
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "🌙 Jangan guna tema cerah",
-                        "Automatik hanya guna Malam & Senja (tiada Embun pada waktu siang)",
-                        activity.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).getBoolean("never_light", false),
-                        isChecked -> activity.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit()
-                                .putBoolean("never_light", isChecked).apply()));
-
-                // Latar: the look's own background, moving or still, or the person's photos (not in Sorot).
-                final String curBackdrop = Backdrop.get(activity);
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🖼️ Latar: " + Backdrop.label(activity, curBackdrop),
-                        Backdrop.describe(activity, curBackdrop),
-                        () -> {
-                            String nextBackdrop = Backdrop.next(curBackdrop);
-                            activity.applyBackdropNow(nextBackdrop);
-                            if (Backdrop.PHOTOS.equals(nextBackdrop) && Backdrop.photos(activity).isEmpty()) {
-                                activity.showWallpaperDialog();   // no photos yet: open the upload page
-                            }
-                            if (renderRightPane[0] != null) renderRightPane[0].run();
-                        }));
-                if (Backdrop.PHOTOS.equals(curBackdrop)) {
-                    rightContent.addView(buildCardRow(activity, density, outfit,
-                            "📷 Foto saya", "Muat naik dari telefon (QR), pilih satu, atau tayangan slaid",
-                            activity::showWallpaperDialog));
-                    rightContent.addView(buildCardRow(activity, density, outfit,
-                            "⏱️ Selang foto", "Berapa kerap foto bertukar (5 min, 10 min, …)",
-                            activity::showWallpaperIntervalDialog));
+                colours.addView(Swatches.row(activity, look, palette, density));
+                rightContent.addView(colours);
+                if (PanelOptions.morning(look, palette)) {
+                    rightContent.addView(buildSwitchRow(activity, density, outfit,
+                            copy(activity, "Skip light mornings", "Langkau tema cerah", "Lewati tema terang"),
+                            "Senja  /  Malam",
+                            activity.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).getBoolean("never_light", false),
+                            checked -> activity.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit()
+                                    .putBoolean("never_light", checked).apply()));
                 }
-
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        copy(activity, "Focus layout", "Susun atur Fokus", "Tata letak Fokus"),
+                        copy(activity, "Compact clock and cards", "Jam dan kad ringkas", "Jam dan kartu ringkas"),
+                        FocusLayout.enabled(activity), checked -> FocusLayout.set(activity, checked)));
+                String background = PanelOptions.background(Backdrop.get(activity), activity.isAnimationsEnabled());
+                if (!sorot) {
+                    rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
+                            copy(activity, "Background", "Latar", "Latar"),
+                            Backdrop.describe(activity, background), Backdrop.label(activity, background),
+                            () -> choose(activity, PanelOptions.backgrounds(activity.isAnimationsEnabled()), background, next -> {
+                                if (Backdrop.PHOTOS.equals(next) && Backdrop.photos(activity).isEmpty()) {
+                                    dismissCurrent();
+                                    activity.showWallpaperDialog();
+                                } else {
+                                    activity.applyBackdropNow(next);
+                                    refresh.run();
+                                }
+                            })));
+                    if (Backdrop.PHOTOS.equals(background)) {
+                        rightContent.addView(buildCardRow(activity, density, outfit, AppLanguage.strManagePhotosTitle(activity),
+                                AppLanguage.strManagePhotosSub(activity), activity::showCustomWallpaperManagerDialog));
+                        if (Backdrop.photos(activity).size() > 1) {
+                            rightContent.addView(buildCardRow(activity, density, outfit,
+                                    copy(activity, "Slideshow interval", "Selang foto", "Interval foto"), null, activity::showWallpaperIntervalDialog));
+                        }
+                    }
+                } else {
+                    rightContent.addView(buildInfoCard(activity, density, outfit, "Sorot",
+                            copy(activity, "Background follows the selected app", "Latar mengikut aplikasi dipilih", "Latar mengikuti aplikasi terpilih")));
+                }
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        copy(activity, "Reduce motion", "Kurangkan gerakan", "Kurangi gerakan"),
+                        copy(activity, "Calmer transitions and a still backdrop", "Peralihan lembut dan latar pegun", "Transisi lembut dan latar diam"),
+                        !activity.isAnimationsEnabled(), checked -> {
+                            DevicePerformance.setOptimizationOverride(activity, checked);
+                            activity.setAnimationsEnabled(!checked);
+                            refresh.run();
+                        }));
+            } else if (tab == TAB_HOME_SCREEN) {
+                if (PanelOptions.grid(look)) {
+                    rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
+                            copy(activity, "Apps per row", "Aplikasi sebaris", "Aplikasi per baris"), null,
+                            String.valueOf(activity.getDockColumns()), () -> activity.showDockColumnsDialog(refresh)));
+                }
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        copy(activity, "Weather and air quality", "Cuaca dan kualiti udara", "Cuaca dan kualitas udara"),
+                        copy(activity, "Show both on Home", "Papar kedua-duanya di skrin utama", "Tampilkan keduanya di beranda"),
+                        activity.isWeatherWidgetEnabled(), activity::setWeatherWidgetEnabled));
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        copy(activity, "Weather alerts", "Amaran cuaca", "Peringatan cuaca"),
+                        copy(activity, "Independent of the weather display", "Berasingan daripada paparan cuaca", "Terpisah dari tampilan cuaca"),
+                        activity.isWeatherWarningEnabled(), activity::setWeatherWarningEnabled));
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🌐 Pilihan Bahasa (Language Selection)", "Bahasa Melayu 🇲🇾, English 🇬🇧, Bahasa Indonesia 🇮🇩",
-                        activity::showLanguageDialog));
-
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "⚡ Animasi Antaramuka (UI Animations)",
-                        "Kesan 'spring glider' meluncur, zum ikon melantun & animasi peralihan skrin",
-                        activity.isAnimationsEnabled(), isChecked -> {
-                            activity.setAnimationsEnabled(isChecked);
-                        }));
-
-                boolean isLowSpecActive = DevicePerformance.isLowSpec(activity);
-                String lowSpecSub = isLowSpecActive
-                        ? "Aktif: Optimum untuk TV 1GB-2GB RAM • Ringan & lancar seperti Versi 3"
-                        : "Nyahaktif: Mod animasi penuh untuk peranti TV berprestasi tinggi";
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "🚀 Mod Kelancaran TV Rendah (Smooth Mode v3)",
-                        lowSpecSub,
-                        isLowSpecActive, isChecked -> {
-                            DevicePerformance.setOptimizationOverride(activity, isChecked);
-                            activity.setAnimationsEnabled(!isChecked);
-                            if (renderRightPane[0] != null) renderRightPane[0].run();
-                        }));
-
-            } else if (tab == TAB_STATUS_WEATHER) {
-                // === TAB 3: STATUS BAR & WEATHER ===
-                addHeader(rightContent, outfit, "Status Bar & Weather");
-
+                        copy(activity, "Navigation sounds", "Bunyi navigasi", "Suara navigasi"), null, activity::showSoundEffectsDialog));
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "📍 Pilih Lokasi TV & Zon Solat", "Sokongan zon Malaysia (JAKIM), Singapura (MUIS), & Indonesia (Kemenag)",
-                        () -> activity.startActivity(new Intent(activity, LocationActivity.class))));
-
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "⚠️ Amaran Cuaca Buruk (Severe Weather Alert)",
-                        "Papar amaran ribut petir & hujan lebat MET Malaysia / ramalan sebelah cuaca",
-                        activity.isWeatherWarningEnabled(), isChecked -> {
-                            activity.setWeatherWarningEnabled(isChecked);
-                        }));
-
-                boolean isTestWarning = activity.isWeatherWarningTestMode();
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "🧪 Uji Pratonton Amaran Cuaca (Test Warning)",
-                        "Paksa paparan amaran ribut petir contoh pada skrin utama untuk semakan visual",
-                        isTestWarning, isChecked -> {
-                            activity.setWeatherWarningTestMode(isChecked);
-                            Toast.makeText(activity, isChecked ? "🧪 Pratonton Amaran Diaktifkan" : "Pratonton Dimatikan", Toast.LENGTH_SHORT).show();
-                        }));
-
-            } else if (tab == TAB_STANDBY) {
-                // === TAB 4: STANDBY MODE ===
-                addHeader(rightContent, outfit, "StandBy Mode");
-
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🌙 Uji StandBy Screensaver Sekarang", "Aktifkan jam ambien StandBy skrin penuh",
-                        () -> {
-                            if (dialogHolder[0] != null) {
-                                try {
-                                    dialogHolder[0].dismiss();
-                                } catch (Exception ignored) {}
-                            }
+                        copy(activity, "Preview screensaver", "Pratonton jam skrin", "Pratinjau jam layar"), null, () -> {
+                            dismissCurrent();
                             activity.showNightstandScreensaver();
                         }));
-
+                rightContent.addView(buildCardRowWithBadge(activity, density, outfit, AppLanguage.strLanguage(activity), null,
+                        AppLanguage.getLanguageDisplayName(activity), () -> {
+                            dismissCurrent();
+                            activity.showLanguageDialog();
+                        }));
+            } else if (tab == TAB_PRAYER) {
+                rightContent.addView(buildCardRow(activity, density, outfit,
+                        copy(activity, "Location and prayer zone", "Lokasi dan zon solat", "Lokasi dan zona salat"),
+                        PrayerTimes.getShortZoneName(activity), () -> {
+                            dismissCurrent();
+                            activity.startActivity(new Intent(activity, LocationActivity.class));
+                        }));
+                boolean shelf = activity.isIslamicShelfEnabled();
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        copy(activity, "Prayer times on Home", "Waktu solat di skrin utama", "Waktu salat di beranda"),
+                        copy(activity, "Also controls the daily reading area", "Termasuk ruang bacaan harian", "Termasuk area bacaan harian"),
+                        shelf, checked -> {
+                            activity.setIslamicShelfEnabled(checked);
+                            refresh.run();
+                        }));
+                if (shelf) {
+                    boolean shown = WeeklyAyah.shown(activity);
+                    rightContent.addView(buildSwitchRow(activity, density, outfit,
+                            copy(activity, "Daily reading", "Bacaan harian", "Bacaan harian"), null, shown, checked -> {
+                                WeeklyAyah.setShown(activity, checked);
+                                activity.updateIslamicShelf();
+                                refresh.run();
+                            }));
+                    if (shown) rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
+                            copy(activity, "Reading source", "Sumber bacaan", "Sumber bacaan"), null,
+                            MinbarManager.getDisplayMode(activity) == MinbarManager.MODE_MINBAR ? "Minbar" : "Al-Quran",
+                            () -> activity.showDisplayModeChoiceDialog(refresh)));
+                }
+                rightContent.addView(buildCardRow(activity, density, outfit, AppLanguage.strAzanSettings(activity),
+                        copy(activity, "Audio and prayer reminders", "Audio dan peringatan solat", "Audio dan pengingat salat"),
+                        activity::showAzanSettingsDialog));
             } else if (tab == TAB_REMOTE) {
-                // === TAB 5: REMOTE & ACCESSIBILITY ===
-                addHeader(rightContent, outfit, "Remote & Accessibility");
-
                 Intent homeIntent = new Intent(Intent.ACTION_MAIN);
                 homeIntent.addCategory(Intent.CATEGORY_HOME);
                 ResolveInfo resolveInfo = activity.getPackageManager().resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY);
                 boolean isDefault = resolveInfo != null && activity.getPackageName().equals(resolveInfo.activityInfo.packageName);
                 String activePkg = resolveInfo != null ? resolveInfo.activityInfo.packageName : "Tiada";
 
-                String homeSub = isDefault ? "✅ Aktif sebagai pelancar utama default TV" : "⚠️ Butang Home masih dikawal oleh: " + activePkg;
+                String homeSub = isDefault ? copy(activity, "Glass TV is active", "Glass TV aktif", "Glass TV aktif")
+                        : copy(activity, "Current Home", "Pelancar semasa", "Peluncur saat ini") + "  ·  " + activePkg;
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🏠 Tetapkan Glass TV Sebagai Default Home",
-                        homeSub + " — Klik untuk panduan kunci butang Home",
+                        copy(activity, "Default launcher", "Pelancar utama", "Peluncur utama"), homeSub,
                         () -> showDefaultLauncherDialog(activity, density, outfit, isDefault, activePkg)));
 
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "♿ Buka Tetapan Accessibility TV",
-                        "Hidupkan 'Glass TV Home Button Service' untuk memintas butang Home pada Google TV & Chromecast",
+                        copy(activity, "Accessibility settings", "Tetapan kebolehcapaian", "Pengaturan aksesibilitas"),
+                        copy(activity, "Optional Home button service", "Perkhidmatan butang Home pilihan", "Layanan tombol Home opsional"),
                         () -> {
                             SoundEffects.playSelect();
                             try {
@@ -998,16 +830,14 @@ public final class ModernSettingsDialog {
                         }));
 
             } else if (tab == TAB_CHILD_MODE) {
-                // === TAB 6: CHILD MODE & APP LOCK ===
-                addHeader(rightContent, outfit, "Child Mode");
 
                 boolean isChildOn = ChildModeManager.isChildModeEnabled(activity);
                 Set<String> lockedSet = ChildModeManager.getLockedApps(activity);
                 Set<String> hiddenSet = ChildModeManager.getHiddenApps(activity);
 
                 rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        "🛡️ Status Mode Kanak-kanak",
-                        "Kunci aplikasi dengan PIN keselamatan 4-digit atau sembunyikan aplikasi dari skrin utama",
+                        copy(activity, "Child mode", "Mod kanak-kanak", "Mode anak"),
+                        copy(activity, "Limits launches inside Glass TV only", "Had dalam Glass TV sahaja", "Batas hanya berlaku di Glass TV"),
                         isChildOn, isChecked -> {
                             if (!ChildModeManager.enrolled(activity)) {
                                 if (renderRightPane[0] != null) renderRightPane[0].run();
@@ -1031,30 +861,33 @@ public final class ModernSettingsDialog {
                         }));
 
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🔒 Kunci Aplikasi dengan PIN (" + lockedSet.size() + " Aplikasi)",
-                        "Pilih aplikasi yang memerlukan kata laluan PIN 4-digit untuk dibuka",
-                        () -> showAppLockPicker(activity, density, outfit, false)));
+                        copy(activity, "Locked apps", "Aplikasi dikunci", "Aplikasi terkunci") + "  ·  " + lockedSet.size(),
+                        copy(activity, "Ask for a PIN in child mode", "Minta PIN dalam mod kanak-kanak", "Minta PIN dalam mode anak"),
+                        () -> showAppLockPicker(activity, density, outfit, false, refresh)));
 
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "👁️ Sembunyikan Aplikasi (" + hiddenSet.size() + " Aplikasi)",
-                        "Pilih aplikasi yang disembunyikan sepenuhnya daripada dock dan grid skrin utama",
-                        () -> showAppLockPicker(activity, density, outfit, true)));
+                        copy(activity, "Hidden apps", "Aplikasi tersembunyi", "Aplikasi tersembunyi") + "  ·  " + hiddenSet.size(),
+                        copy(activity, "Hide from Home in child mode", "Sembunyi semasa mod kanak-kanak", "Sembunyikan dalam mode anak"),
+                        () -> showAppLockPicker(activity, density, outfit, true, refresh)));
 
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🔢 Tukar Kod PIN Keselamatan",
-                        "Tetapkan atau tukar PIN 4-digit sebelum mengaktifkan mod kanak-kanak",
+                        copy(activity, "Set or change PIN", "Tetapkan atau tukar PIN", "Atur atau ubah PIN"), null,
                         () -> showChangePinDialog(activity, density, outfit)));
 
             } else if (tab == TAB_GENERAL) {
                 // === TAB 7: GENERAL ===
-                addHeader(rightContent, outfit, "General");
+                rightContent.addView(buildCardRow(activity, density, outfit,
+                        copy(activity, "Clear TV cache", "Kosongkan cache TV", "Bersihkan cache TV"),
+                        copy(activity, "Review before clearing temporary files", "Semak sebelum memadam fail sementara", "Tinjau sebelum menghapus berkas sementara"),
+                        activity::showCleanTvCacheDialog));
 
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🔄 Mulakan Semula TV (Restart TV)", "Mula semula sistem Android TV secara lancar",
+                        copy(activity, "Restart TV", "Mulakan semula TV", "Mulai ulang TV"),
+                        copy(activity, "Requires device support", "Bergantung pada peranti", "Bergantung pada perangkat"),
                         activity::showRestartDialog));
 
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🔌 Padamkan TV (Turn Off TV)", "Letakkan peranti Android TV dalam mod tidur / mati",
+                        copy(activity, "Sleep TV", "Mod tidur TV", "Mode tidur TV"), null,
                         activity::showTurnOffDialog));
 
                 long freeBytes = CacheCleaner.getFreeStorageBytes();
@@ -1063,12 +896,14 @@ public final class ModernSettingsDialog {
                 String totalStr = android.text.format.Formatter.formatFileSize(activity, totalBytes);
 
                 rightContent.addView(buildInfoCard(activity, density, outfit,
-                        "📊 Status Storan TV", "Ruang Bebas: " + freeStr + " daripada " + totalStr + " (" + (100 - CacheCleaner.usedPercent()) + "% bebas)"));
+                        copy(activity, "Free storage", "Storan kosong", "Penyimpanan kosong"), freeStr + " / " + totalStr));
 
             } else if (tab == TAB_TV) {
-                // === TAB 8: TV & SISTEM (NATIVE 4K RECOGNITION) ===
-                addHeader(rightContent, outfit, "TV & Sistem");
 
+                rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
+                        copy(activity, "Glass TV updates & support", "Kemas kini Glass TV & sokongan", "Pembaruan Glass TV & dukungan"),
+                        AppUpdateManager.isUpdateAvailable(activity) ? "v" + AppUpdateManager.getNewVersionName(activity) : null,
+                        "v" + activity.getAppVersionName(), activity::showAutoUpdateDialog));
                 Display display = activity.getWindowManager().getDefaultDisplay();
                 Display.Mode mode = (display != null) ? display.getMode() : null;
                 int physW = (mode != null) ? mode.getPhysicalWidth() : dm.widthPixels;
@@ -1087,50 +922,33 @@ public final class ModernSettingsDialog {
                 }
 
                 rightContent.addView(buildInfoCard(activity, density, outfit,
-                        "📺 Model TV", Build.MODEL + " (" + Build.MANUFACTURER + ")"));
+                        copy(activity, "TV model", "Model TV", "Model TV"), Build.MODEL + " (" + Build.MANUFACTURER + ")"));
 
                 rightContent.addView(buildInfoCard(activity, density, outfit,
-                        "🤖 Versi Android TV", "Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")"));
+                        copy(activity, "Android version", "Versi Android", "Versi Android"), "Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")"));
 
                 rightContent.addView(buildInfoCard(activity, density, outfit,
-                        "📐 Resolusi Paparan TV", resTitle));
+                        copy(activity, "Display", "Paparan", "Layar"), resTitle));
 
                 rightContent.addView(buildInfoCard(activity, density, outfit,
-                        "🖥️ Resolusi UI Framebuffer", dm.widthPixels + " × " + dm.heightPixels + " (" + Math.round(density * 160) + " dpi · 60fps lancar)"));
-
-                Intent homeIntent = new Intent(Intent.ACTION_MAIN);
-                homeIntent.addCategory(Intent.CATEGORY_HOME);
-                ResolveInfo resolveInfo = activity.getPackageManager().resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY);
-                boolean isDefault = resolveInfo != null && activity.getPackageName().equals(resolveInfo.activityInfo.packageName);
-                String activePkg = resolveInfo != null ? resolveInfo.activityInfo.packageName : "Tiada";
-
-                String homeSub = isDefault ? "✅ Aktif sebagai pelancar utama default TV" : "⚠️ Butang Home masih dikawal oleh: " + activePkg;
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "🏠 Tetapkan Sebagai Pelancar Utama (Default Home)",
-                        homeSub + " — Klik untuk panduan kunci butang Home",
-                        () -> showDefaultLauncherDialog(activity, density, outfit, isDefault, activePkg)));
-
-                boolean hasUpdate = AppUpdateManager.isUpdateAvailable(activity);
-                String otaTitle = hasUpdate ? "🚀 Kemas Kini Sistem (OTA Update) 🔴" : "🚀 Kemas Kini Sistem (OTA Update)";
-                String otaSub = hasUpdate
-                        ? "Kemas kini baharu (v" + AppUpdateManager.getNewVersionName(activity) + ") sedia dipasang! Klik untuk kemas kini."
-                        : "Semak versi terkini Glass TV Home (" + activity.getAppVersionName() + ")";
+                        copy(activity, "Interface resolution", "Resolusi antara muka", "Resolusi antarmuka"), dm.widthPixels + " × " + dm.heightPixels + " (" + Math.round(density * 160) + " dpi)"));
 
                 rightContent.addView(buildCardRow(activity, density, outfit,
-                        otaTitle, otaSub,
-                        () -> {
-                            if (hasUpdate) {
-                                AppUpdateManager.checkForUpdates(activity, true);
-                            } else {
-                                activity.showAutoUpdateDialog();
+                        copy(activity, "Android TV settings", "Tetapan Android TV", "Pengaturan Android TV"),
+                        null, () -> {
+                            try { activity.startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+                            catch (android.content.ActivityNotFoundException e) {
+                                Toast.makeText(activity, "Android TV settings unavailable", Toast.LENGTH_SHORT).show();
                             }
                         }));
-
-                rightContent.addView(buildCardRow(activity, density, outfit,
-                        "⚙️ Buka Tetapan Penuh Android TV", "Akses menu tetapan asal pengeluar peranti",
-                        () -> activity.startActivity(new Intent(Settings.ACTION_SETTINGS))));
             }
 
+            if (restore >= 0 && renderedTab[0] == tab) {
+                View target = rightContent.getChildAt(Math.min(restore, rightContent.getChildCount() - 1));
+                if (target == null || !target.requestFocus()) focusRightPane(rightContent);
+            } else {
+                rightScroll.scrollTo(0, 0);
+            }
             renderedTab[0] = tab;
         };
 
@@ -1142,7 +960,7 @@ public final class ModernSettingsDialog {
             if (activeTab[0] != renderedTab[0]) renderRightPane[0].run();
         };
 
-        // Initial render of Tab 0 (Profile)
+        activeSidebarView[0] = navItems.get(0).rowView;
         updateSidebarSelection.run();
         renderRightPane[0].run();
 
@@ -1155,6 +973,11 @@ public final class ModernSettingsDialog {
         AlertDialog dialog = builder.create();
         dialogHolder[0] = dialog;
         sActiveDialog = new java.lang.ref.WeakReference<>(dialog);
+        dialog.setOnKeyListener((d, key, event) -> {
+            if (key != KeyEvent.KEYCODE_BACK || !rightContent.hasFocus()) return false;
+            if (event.getAction() == KeyEvent.ACTION_UP) activeSidebarView[0].requestFocus();
+            return true;
+        });
         dialog.setOnDismissListener(d -> {
             if (pendingRender[0] != null) renderHandler.removeCallbacks(pendingRender[0]);
             sDpadLeftTarget = null;
@@ -1175,7 +998,29 @@ public final class ModernSettingsDialog {
             win.setGravity(Gravity.CENTER);
         }
 
-        profileCard.requestFocus();
+        activeSidebarView[0].requestFocus();
+    }
+
+    private static String copy(Context ctx, String en, String ms, String id) {
+        String lang = AppLanguage.getLanguage(ctx);
+        return AppLanguage.LANG_EN.equals(lang) ? en : AppLanguage.LANG_ID.equals(lang) ? id : ms;
+    }
+
+    private static void choose(MainActivity activity, String[] values, String selected,
+                               java.util.function.Consumer<String> onChosen) {
+        String[] labels = new String[values.length];
+        int initial = 0;
+        for (int i = 0; i < values.length; i++) {
+            String value = values[i];
+            labels[i] = java.util.Arrays.asList(Backdrop.CHOICES).contains(value)
+                    ? Backdrop.label(activity, value) : Tenang.label(activity, value);
+            if (values[i].equals(selected)) initial = i;
+        }
+        new AlertDialog.Builder(activity, R.style.Theme_TvHome_GlassDialog)
+                .setSingleChoiceItems(labels, initial, (dialog, index) -> {
+                    dialog.dismiss();
+                    onChosen.accept(values[index]);
+                }).show();
     }
 
     private static void addHeader(LinearLayout root, Typeface font, String title) {
@@ -1194,11 +1039,11 @@ public final class ModernSettingsDialog {
                 .getBoolean("reduced_motion", false);
     }
 
-    private static GradientDrawable soapBubbleCardBg(float density, boolean hasFocus) {
+    private static GradientDrawable settingBackground(float density, boolean hasFocus) {
         GradientDrawable g = new GradientDrawable();
-        g.setColor(hasFocus ? Design.SURFACE_FOCUS : Design.SURFACE);
-        g.setCornerRadius(16 * density);
-        g.setStroke((int) ((hasFocus ? 2f : 1f) * density), hasFocus ? Design.ACCENT : Design.HAIRLINE);
+        g.setColor(hasFocus ? Design.SURFACE_FOCUS : Design.SURFACE_RAISED);
+        g.setCornerRadius(12 * density);
+        g.setStroke((int) ((hasFocus ? 2f : 0f) * density), hasFocus ? Design.ACCENT : Design.HAIRLINE);
         return g;
     }
 
@@ -1209,14 +1054,14 @@ public final class ModernSettingsDialog {
         card.setFocusable(true);
         card.setClickable(true);
 
-        GradientDrawable normalBg = soapBubbleCardBg(density, false);
-        GradientDrawable focusBg = soapBubbleCardBg(density, true);
+        GradientDrawable normalBg = settingBackground(density, false);
+        GradientDrawable focusBg = settingBackground(density, true);
         card.setBackground(normalBg);
         final boolean animate = focusAnimations(ctx);
 
         TextView tvTitle = new TextView(ctx);
         tvTitle.setText(title);
-        tvTitle.setTextSize(14f);
+        tvTitle.setTextSize(17f);
         tvTitle.setTextColor(Design.TEXT);
         tvTitle.setTypeface(font, Typeface.BOLD);
         card.addView(tvTitle);
@@ -1224,7 +1069,7 @@ public final class ModernSettingsDialog {
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView tvSub = new TextView(ctx);
             tvSub.setText(subtitle);
-            tvSub.setTextSize(12);
+            tvSub.setTextSize(14);
             tvSub.setTextColor(Design.TEXT_MUTED);
             tvSub.setTypeface(font, Typeface.NORMAL);
             tvSub.setPadding(0, (int) (2 * density), 0, 0);
@@ -1235,8 +1080,8 @@ public final class ModernSettingsDialog {
             v.setBackground(hasFocus ? focusBg : normalBg);
             if (animate) {
                 v.animate()
-                        .scaleX(hasFocus ? 1.025f : 1.0f)
-                        .scaleY(hasFocus ? 1.025f : 1.0f)
+                        .scaleX(hasFocus ? 1.01f : 1.0f)
+                        .scaleY(hasFocus ? 1.01f : 1.0f)
                         .setInterpolator(hasFocus ? new OvershootInterpolator(1.4f) : new DecelerateInterpolator())
                         .setDuration(hasFocus ? 160 : 100)
                         .start();
@@ -1271,8 +1116,8 @@ public final class ModernSettingsDialog {
         card.setFocusable(true);
         card.setClickable(true);
 
-        GradientDrawable normalBg = soapBubbleCardBg(density, false);
-        GradientDrawable focusBg = soapBubbleCardBg(density, true);
+        GradientDrawable normalBg = settingBackground(density, false);
+        GradientDrawable focusBg = settingBackground(density, true);
         card.setBackground(normalBg);
         final boolean animate = focusAnimations(ctx);
 
@@ -1283,7 +1128,7 @@ public final class ModernSettingsDialog {
 
         TextView tvTitle = new TextView(ctx);
         tvTitle.setText(title);
-        tvTitle.setTextSize(14f);
+        tvTitle.setTextSize(17f);
         tvTitle.setTextColor(Design.TEXT);
         tvTitle.setTypeface(font, Typeface.BOLD);
         textCol.addView(tvTitle);
@@ -1291,7 +1136,7 @@ public final class ModernSettingsDialog {
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView tvSub = new TextView(ctx);
             tvSub.setText(subtitle);
-            tvSub.setTextSize(12);
+            tvSub.setTextSize(14);
             tvSub.setTextColor(Design.TEXT_MUTED);
             tvSub.setTypeface(font, Typeface.NORMAL);
             tvSub.setPadding(0, (int) (2 * density), 0, 0);
@@ -1302,7 +1147,7 @@ public final class ModernSettingsDialog {
         if (badgeText != null && !badgeText.isEmpty()) {
             TextView badge = new TextView(ctx);
             badge.setText(badgeText);
-            badge.setTextSize(11f);
+            badge.setTextSize(14f);
             badge.setTextColor(Design.ACCENT);
             badge.setTypeface(font, Typeface.BOLD);
             badge.setGravity(Gravity.CENTER);
@@ -1324,8 +1169,8 @@ public final class ModernSettingsDialog {
             v.setBackground(hasFocus ? focusBg : normalBg);
             if (animate) {
                 v.animate()
-                        .scaleX(hasFocus ? 1.025f : 1.0f)
-                        .scaleY(hasFocus ? 1.025f : 1.0f)
+                        .scaleX(hasFocus ? 1.01f : 1.0f)
+                        .scaleY(hasFocus ? 1.01f : 1.0f)
                         .setInterpolator(hasFocus ? new OvershootInterpolator(1.4f) : new DecelerateInterpolator())
                         .setDuration(hasFocus ? 160 : 100)
                         .start();
@@ -1360,8 +1205,8 @@ public final class ModernSettingsDialog {
         card.setFocusable(true);
         card.setClickable(true);
 
-        GradientDrawable normalBg = soapBubbleCardBg(density, false);
-        GradientDrawable focusBg = soapBubbleCardBg(density, true);
+        GradientDrawable normalBg = settingBackground(density, false);
+        GradientDrawable focusBg = settingBackground(density, true);
         card.setBackground(normalBg);
         final boolean animate = focusAnimations(ctx);
 
@@ -1370,7 +1215,7 @@ public final class ModernSettingsDialog {
 
         TextView tvTitle = new TextView(ctx);
         tvTitle.setText(title);
-        tvTitle.setTextSize(14f);
+        tvTitle.setTextSize(17f);
         tvTitle.setTextColor(Design.TEXT);
         tvTitle.setTypeface(font, Typeface.BOLD);
         textCol.addView(tvTitle);
@@ -1378,7 +1223,7 @@ public final class ModernSettingsDialog {
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView tvSub = new TextView(ctx);
             tvSub.setText(subtitle);
-            tvSub.setTextSize(12);
+            tvSub.setTextSize(14);
             tvSub.setTextColor(Design.TEXT_MUTED);
             tvSub.setTypeface(font, Typeface.NORMAL);
             tvSub.setPadding(0, (int) (2 * density), 0, 0);
@@ -1399,8 +1244,8 @@ public final class ModernSettingsDialog {
             v.setBackground(hasFocus ? focusBg : normalBg);
             if (animate) {
                 v.animate()
-                        .scaleX(hasFocus ? 1.025f : 1.0f)
-                        .scaleY(hasFocus ? 1.025f : 1.0f)
+                        .scaleX(hasFocus ? 1.01f : 1.0f)
+                        .scaleY(hasFocus ? 1.01f : 1.0f)
                         .setInterpolator(hasFocus ? new OvershootInterpolator(1.4f) : new DecelerateInterpolator())
                         .setDuration(hasFocus ? 160 : 100)
                         .start();
@@ -1503,18 +1348,18 @@ public final class ModernSettingsDialog {
         });
     }
 
-    private static void showAppLockPicker(MainActivity activity, float density, Typeface font, boolean isHideMode) {
+    private static void showAppLockPicker(MainActivity activity, float density, Typeface font, boolean isHideMode, Runnable afterEdit) {
         if (!ChildModeManager.enrolled(activity)) {
             showChangePinDialog(activity, density, font);
             return;
         }
         ChildModeManager.promptPin(activity, "Sahkan PIN", null, new ChildModeManager.PinCallback() {
-            public void onSuccess() { openAppLockPicker(activity, density, font, isHideMode); }
+            public void onSuccess() { openAppLockPicker(activity, density, font, isHideMode, afterEdit); }
             public void onCancelled() {}
         });
     }
 
-    private static void openAppLockPicker(MainActivity activity, float density, Typeface font, boolean isHideMode) {
+    private static void openAppLockPicker(MainActivity activity, float density, Typeface font, boolean isHideMode, Runnable afterEdit) {
         PackageManager pm = activity.getPackageManager();
         Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
         mainIntent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
@@ -1569,7 +1414,7 @@ public final class ModernSettingsDialog {
 
         TextView tvSub = new TextView(activity);
         tvSub.setText(isHideMode ? "Aplikasi yang ditandakan tidak akan dipaparkan pada skrin utama." : "Aplikasi yang dipilih memerlukan kod PIN untuk dibuka.");
-        tvSub.setTextSize(12);
+        tvSub.setTextSize(14);
         tvSub.setTextColor(Design.TEXT_MUTED);
         tvSub.setTypeface(font, Typeface.NORMAL);
         tvSub.setPadding(0, (int) (2 * density), 0, (int) (10 * density));
@@ -1614,7 +1459,7 @@ public final class ModernSettingsDialog {
 
             row.setOnFocusChangeListener((v, hasFocus) -> {
                 GradientDrawable g = new GradientDrawable();
-                g.setColor(hasFocus ? Design.SURFACE_FOCUS : Design.SURFACE);
+                g.setColor(hasFocus ? Design.SURFACE_FOCUS : Design.SURFACE_RAISED);
                 g.setCornerRadius(10 * density);
                 if (hasFocus) g.setStroke((int) (2f * density), Design.ACCENT);
                 v.setBackground(g);
@@ -1672,7 +1517,6 @@ public final class ModernSettingsDialog {
         btnDone.setOnClickListener(v -> {
             SoundEffects.playSelect();
             if (pickerHolder[0] != null) pickerHolder[0].dismiss();
-            activity.reloadTiles();
         });
 
         pickerLayout.addView(btnDone, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (40 * density)));
@@ -1681,6 +1525,11 @@ public final class ModernSettingsDialog {
         pb.setView(pickerLayout);
         AlertDialog d = pb.create();
         pickerHolder[0] = d;
+        d.setOnDismissListener(ignored -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            activity.reloadTiles();
+            afterEdit.run();
+        });
         d.show();
 
         Window win = d.getWindow();
@@ -1933,7 +1782,7 @@ public final class ModernSettingsDialog {
 
         TextView tvTitle = new TextView(ctx);
         tvTitle.setText(title);
-        tvTitle.setTextSize(14f);
+        tvTitle.setTextSize(17f);
         tvTitle.setTextColor(Design.TEXT);
         tvTitle.setTypeface(font, Typeface.BOLD);
         tvTitle.setIncludeFontPadding(false);

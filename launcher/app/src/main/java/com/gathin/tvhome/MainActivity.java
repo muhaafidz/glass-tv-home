@@ -236,6 +236,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean moduleCards;
     /** Calmer motion for weak GPUs (config.xml, reduced_motion): stiff spring, short fades, no replay. */
     private boolean reducedMotion;
+    private boolean initialReducedMotion;
     /** The Tenang palette this activity was created with; a different one means recreate (see paletteCheck). */
     private String appliedPalette;
     private boolean focusLayout;
@@ -371,6 +372,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         getSharedPreferences("theme_prefs", MODE_PRIVATE).edit().putBoolean("weather_widget_enabled", enabled).apply();
         if (weatherAirQualityView != null) {
             weatherAirQualityView.setVisibility(enabled ? View.VISIBLE : View.GONE);
+            if (enabled) updateWeatherAqi();
+            else findViewById(R.id.aqiChip).setVisibility(View.GONE);
         }
     }
 
@@ -394,6 +397,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             tray = new DockDecoration(COLUMNS, density);
             tray.setGlider(glider);
             grid.addItemDecoration(tray);
+            if (sorotBand != null) {
+                grid.removeItemDecoration(sorotBand);
+                sorotBand = new SorotBandDecoration(COLUMNS);
+                grid.addItemDecoration(sorotBand);
+            }
             grid.getRecycledViewPool().clear();
         }
 
@@ -439,20 +447,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     public void setWeatherWarningEnabled(boolean enabled) {
         getSharedPreferences("theme_prefs", MODE_PRIVATE).edit().putBoolean("weather_warning_enabled", enabled).apply();
-        updateWeatherWarning();
-    }
-
-    public boolean isWeatherWarningTestMode() {
-        return getSharedPreferences("theme_prefs", MODE_PRIVATE).getBoolean("weather_warning_test_mode", false);
-    }
-
-    public void setWeatherWarningTestMode(boolean test) {
-        android.content.SharedPreferences.Editor edit = getSharedPreferences("theme_prefs", MODE_PRIVATE).edit()
-                .putBoolean("weather_warning_test_mode", test);
-        if (test) {
-            edit.putLong("weather_warning_dismissed_ts", 0);
-        }
-        edit.apply();
         updateWeatherWarning();
     }
 
@@ -512,6 +506,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean lowSpec = DevicePerformance.isLowSpec(this);
         reducedMotion = getSharedPreferences("theme_prefs", MODE_PRIVATE)
                 .getBoolean("reduced_motion", cfg.reducedMotion || lowSpec);
+        initialReducedMotion = reducedMotion;
         liveTvPkg = cfg.liveTvPackage;
         liveTvAction = cfg.liveTvAction;
         inputAction = cfg.inputAction;
@@ -1534,7 +1529,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // On the minute tick, only switch while Home itself has focus: no dialog, menu or other app.
         if (!fromResume && !hasWindowFocus()) return false;
         String due = Tenang.currentKey(this);   // a look, or the Tenang palette due now
-        if (due.equals(appliedPalette) && focusLayout == FocusLayout.enabled(this)) return false;
+        if (due.equals(appliedPalette) && focusLayout == FocusLayout.enabled(this) && reducedMotion == initialReducedMotion) return false;
         paletteSwitching = true;
         sFadeInAfterPaletteSwitch = !reducedMotion;
         View content = findViewById(android.R.id.content);
@@ -2787,7 +2782,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void showHomeWeather(HomeWeather.Line line) {
-        if (weatherAirQualityView == null) return;
+        if (weatherAirQualityView == null || !isWeatherWidgetEnabled()) return;
         if (line == null) {
             statusChips.setPlain(WeatherAirQuality.getFormatted(this));
             return;
@@ -2906,7 +2901,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         long ts = (alert != null && alert.timestamp > 0) ? alert.timestamp : System.currentTimeMillis();
         getSharedPreferences("theme_prefs", MODE_PRIVATE).edit()
                 .putLong("weather_warning_dismissed_ts", ts)
-                .putBoolean("weather_warning_test_mode", false)
                 .apply();
         if (warningChip != null) warningChip.hide();
         Toast.makeText(this, "Amaran cuaca ditutup", Toast.LENGTH_SHORT).show();
@@ -2919,10 +2913,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             warningChip.hide();
             return;
         }
-        boolean testMode = isWeatherWarningTestMode();
-        if (testMode && alert == null) alert = WeatherAirQuality.getTestAlert(this);
         long dismissedTs = getSharedPreferences("theme_prefs", MODE_PRIVATE).getLong("weather_warning_dismissed_ts", 0);
-        boolean dismissed = alert != null && alert.timestamp > 0 && alert.timestamp <= dismissedTs && !testMode;
+        boolean dismissed = alert != null && alert.timestamp > 0 && alert.timestamp <= dismissedTs;
         if (alert != null && alert.active && !alert.title.isEmpty() && !dismissed) {
             warningChip.show(alert.title, isAnimationsEnabled());
         } else {
@@ -2933,9 +2925,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     void showWeatherWarningDialog() {
         WeatherAirQuality.WeatherAlert alert = WeatherAirQuality.getLastAlert(this);
-        if (alert == null && isWeatherWarningTestMode()) {
-            alert = WeatherAirQuality.getTestAlert(this);
-        }
         if (alert == null) {
             Toast.makeText(this, "Tiada amaran cuaca aktif pada masa ini.", Toast.LENGTH_SHORT).show();
             return;
@@ -3049,12 +3038,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         getSharedPreferences("theme_prefs", MODE_PRIVATE).edit().putBoolean("islamic_shelf_enabled", enabled).apply();
         if (islamicShelf != null) {
             islamicShelf.setVisibility(enabled ? View.VISIBLE : View.GONE);
-            if (enabled) updateIslamicShelf();
+            updateIslamicShelf();
         }
     }
 
     void updateIslamicShelf() {
         if (islamicShelf == null) return;
+        if (arrangement.prayerStrip()) {
+            findViewById(R.id.prayerStrip).setVisibility(isIslamicShelfEnabled() ? View.VISIBLE : View.GONE);
+        }
         if (!isIslamicShelfEnabled()) {
             islamicShelf.setVisibility(View.GONE);
             return;
@@ -4274,23 +4266,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         TextView tvVersionSubtitle = view.findViewById(R.id.tvVersionSubtitle);
         TextView tvAutoStatus = view.findViewById(R.id.tvAutoStatus);
         TextView btnCheckNow = view.findViewById(R.id.btnCheckNow);
-        TextView btnChangeTime = view.findViewById(R.id.btnChangeTime);
         TextView btnToggleAuto = view.findViewById(R.id.btnToggleAuto);
         TextView btnClose = view.findViewById(R.id.btnClose);
         ImageView imgQrCoffee = view.findViewById(R.id.imgQrCoffee);
 
         if (tvVersionSubtitle != null) {
-            tvVersionSubtitle.setText("Glass TV Home v" + getAppVersionName() + " • Enjin Auto-Update (OTA)");
+            tvVersionSubtitle.setText("Glass TV Home v" + getAppVersionName());
         }
 
         Runnable updateStatusUi = () -> {
             boolean isAuto = AppUpdateManager.isAutoUpdateEnabled(this);
-            String sched = AppUpdateManager.getAutoUpdateTime(this);
             if (tvAutoStatus != null) {
-                tvAutoStatus.setText(isAuto ? "✅ Auto-Update: Aktif (" + sched + ")" : "⭕ Auto-Update: Dimatikan");
+                tvAutoStatus.setText(isAuto ? "Semakan automatik aktif" : "Semakan automatik dimatikan");
             }
             if (btnToggleAuto != null) {
-                btnToggleAuto.setText(isAuto ? "❌ Matikan Auto-Update" : "⚡ Hidupkan Auto-Update");
+                btnToggleAuto.setText(isAuto ? "Matikan semakan automatik" : "Hidupkan semakan automatik");
             }
         };
         updateStatusUi.run();
@@ -4309,10 +4299,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             btnCheckNow.setTextColor(Design.ON_ACCENT);
             btnCheckNow.setOnFocusChangeListener(focusListener);
         }
-        if (btnChangeTime != null) {
-            btnChangeTime.setTextColor(Design.TEXT);
-            btnChangeTime.setOnFocusChangeListener(focusListener);
-        }
         if (btnToggleAuto != null) {
             btnToggleAuto.setTextColor(Design.TEXT);
             btnToggleAuto.setOnFocusChangeListener(focusListener);
@@ -4330,22 +4316,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             });
         }
 
-        if (btnChangeTime != null) {
-            btnChangeTime.setOnClickListener(v -> {
-                SoundEffects.playSelect();
-                dialog.dismiss();
-                showUpdateTimePickerDialog();
-            });
-        }
-
         if (btnToggleAuto != null) {
             btnToggleAuto.setOnClickListener(v -> {
                 SoundEffects.playSelect();
                 boolean isAuto = AppUpdateManager.isAutoUpdateEnabled(this);
                 boolean newMode = !isAuto;
                 AppUpdateManager.setAutoUpdateEnabled(this, newMode);
+                handler.removeCallbacks(updateCheck);
+                if (newMode) handler.postDelayed(updateCheck, 1500);
                 updateStatusUi.run();
-                Toast.makeText(this, newMode ? "✅ Auto-Update Dihidupkan (" + AppUpdateManager.getAutoUpdateTime(this) + ")" : "⭕ Auto-Update Dimatikan", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, newMode ? "Semakan automatik aktif" : "Semakan automatik dimatikan", Toast.LENGTH_SHORT).show();
             });
         }
 
@@ -4375,45 +4355,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
 
         if (btnCheckNow != null) btnCheckNow.requestFocus();
-    }
-
-    private void showUpdateTimePickerDialog() {
-        final String[] times = new String[]{
-                "🌙 03:30 AM (Cadangan Terbaik: Waktu Tidur & Subuh)",
-                "🌙 04:00 AM (Awal Pagi)",
-                "🌙 05:00 AM (Subuh)",
-                "☀️ 12:00 PM (Tengah Hari)",
-                "🌃 02:00 AM (Tengah Malam)"
-        };
-        final String[] rawTimes = new String[]{
-                "03:30 AM", "04:00 AM", "05:00 AM", "12:00 PM", "02:00 AM"
-        };
-        String current = AppUpdateManager.getAutoUpdateTime(this);
-        int selectedIndex = 0;
-        for (int i = 0; i < rawTimes.length; i++) {
-            if (rawTimes[i].equalsIgnoreCase(current)) {
-                selectedIndex = i;
-                break;
-            }
-        }
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.Theme_TvHome_GlassDialog);
-        builder.setTitle("⏱️ Pilih Waktu Auto-Update Harian");
-        builder.setSingleChoiceItems(times, selectedIndex, (dialog, which) -> {
-            dialog.dismiss();
-            String chosen = rawTimes[which];
-            AppUpdateManager.setAutoUpdateTime(MainActivity.this, chosen);
-            AppUpdateManager.setAutoUpdateEnabled(MainActivity.this, true);
-            Toast.makeText(MainActivity.this, "Waktu Auto-Update ditetapkan ke: " + chosen, Toast.LENGTH_SHORT).show();
-            showAutoUpdateDialog();
-        });
-        builder.setNegativeButton("Kembali", (dialog, which) -> {
-            dialog.dismiss();
-            showAutoUpdateDialog();
-        });
-        AlertDialog dialog = builder.create();
-        dialog.show();
-        styleGlassDialog(dialog);
     }
 
     private void updateNowPlayingUi(NowPlayingManager.MediaInfo info) {
@@ -5067,228 +5008,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void usePhotos() {
         Backdrop.set(this, Backdrop.PHOTOS);
         backdropChoice = Backdrop.PHOTOS;
-    }
-
-    void showGeminiAssistantDialog() {
-        SoundEffects.playSelect();
-        AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.Theme_TvHome_GlassDialog);
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding((int) (26 * density), (int) (20 * density), (int) (26 * density), (int) (20 * density));
-
-        // Header Title
-        TextView title = new TextView(this);
-        title.setText("✨ Gemini AI Assistant");
-        title.setTextSize(22);
-        title.setTextColor(Design.TEXT);
-        title.setTypeface(getResources().getFont(R.font.outfit), Typeface.BOLD);
-        Fonts.variation(title, "'wght' 700");
-        title.setShadowLayer(4 * density, 0, 1 * density, 0xDD000000);
-        title.setPadding(0, 0, 0, (int) (4 * density));
-        layout.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("Bantuan Pintar Built-In Glass TV Home");
-        sub.setTextSize(14f);
-        sub.setTextColor(Design.ink(0xE6));
-        sub.setTypeface(getResources().getFont(R.font.outfit), Typeface.BOLD);
-        Fonts.variation(sub, "'wght' 600");
-        sub.setShadowLayer(3 * density, 0, 1 * density, 0xCC000000);
-        sub.setPadding(0, 0, 0, (int) (14 * density));
-        layout.addView(sub);
-
-        // Status Card: Contextual AI Overview
-        LinearLayout statusCard = new LinearLayout(this);
-        statusCard.setOrientation(LinearLayout.VERTICAL);
-        statusCard.setPadding((int) (16 * density), (int) (12 * density), (int) (16 * density), (int) (12 * density));
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(Design.ink(0x24));
-        cardBg.setCornerRadius(14 * density);
-        cardBg.setStroke((int) (1.8f * density), Design.alpha(Design.ACCENT, 0x80));
-        statusCard.setBackground(cardBg);
-
-        Location.Zone zone = Location.chosen(this);
-        String zoneTown = (zone != null) ? zone.town : "Kuala Lumpur";
-        String nextPrayer = PrayerTimes.getNextPrayerSummary(this);
-        HomeWeather.Line wx = HomeWeather.last(this);
-        String wxStr = (wx != null && !wx.weather.isEmpty()) ? (wx.weather + (wx.api.isEmpty() ? "" : " • " + wx.api)) : "Cuaca Live Aktif";
-
-        TextView statusText = new TextView(this);
-        statusText.setText("🤖 Ringkasan AI Sistem:\n"
-                + "• Solat Seterusnya: " + nextPrayer + " (" + zoneTown + ")\n"
-                + "• Cuaca & JAS IPU: " + wxStr + "\n"
-                + "• Memori & TV: Sistem Beroperasi Pantas & Bersih");
-        statusText.setTextSize(14.5f);
-        statusText.setTextColor(Design.TEXT);
-        statusText.setTypeface(getResources().getFont(R.font.outfit), Typeface.BOLD);
-        Fonts.variation(statusText, "'wght' 600");
-        statusText.setShadowLayer(3 * density, 0, 1 * density, 0xCC000000);
-        statusText.setLineSpacing(0, 1.3f);
-        statusCard.addView(statusText);
-        layout.addView(statusCard);
-
-        TextView actionsTitle = new TextView(this);
-        actionsTitle.setText("Tindakan Pintar:");
-        actionsTitle.setTextSize(14.5f);
-        actionsTitle.setTextColor(Design.ink(0xE6));
-        actionsTitle.setTypeface(getResources().getFont(R.font.outfit), Typeface.BOLD);
-        Fonts.variation(actionsTitle, "'wght' 700");
-        actionsTitle.setShadowLayer(3 * density, 0, 1 * density, 0xCC000000);
-        actionsTitle.setPadding(0, (int) (14 * density), 0, (int) (8 * density));
-        layout.addView(actionsTitle);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
-        LinearLayout actionList = new LinearLayout(this);
-        actionList.setOrientation(LinearLayout.VERTICAL);
-
-        AlertDialog[] dialogHolder = new AlertDialog[1];
-
-        // Action 1: Smart Boost
-        addAiActionItem(actionList, "🚀 Smart Boost TV (Bebas Memori & Bersih Cache)", () -> {
-            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-            SoundEffects.playSelect();
-            smartBoostTv();
-        });
-
-        // Action 2: Cuaca & Kualiti Udara
-        addAiActionItem(actionList, "🌦️ Analisis Cuaca & Kualiti Udara JAS Terperinci", () -> {
-            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-            SoundEffects.playSelect();
-            showAiWeatherSummaryDialog(zoneTown, wxStr);
-        });
-
-        // Action 3: Waktu Solat & Refleksi Doa
-        addAiActionItem(actionList, "🕌 Waktu Solat & Refleksi Doa Hari Ini", () -> {
-            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-            SoundEffects.playSelect();
-            showAiIslamicDialog(zoneTown);
-        });
-
-        // Action 4: Tips & Bantuan Kawalan TV
-        addAiActionItem(actionList, "💡 Tips & Panduan Kawalan Pintar TV", () -> {
-            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
-            SoundEffects.playSelect();
-            showAiTipsDialog();
-        });
-
-        scroll.addView(actionList);
-        layout.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        builder.setView(layout);
-        builder.setNegativeButton("Tutup / Back", (d, w) -> d.dismiss());
-        AlertDialog dialog = builder.create();
-        dialogHolder[0] = dialog;
-        dialog.show();
-        styleGlassDialog(dialog);
-
-        if (dialog.getWindow() != null) {
-            int w = Math.min((int) (520 * density), getResources().getDisplayMetrics().widthPixels - (int) (120 * density));
-            int h = Math.min((int) (480 * density), (int) (getResources().getDisplayMetrics().heightPixels * 0.75f));
-            dialog.getWindow().setLayout(w, h);
-        }
-        if (actionList.getChildCount() > 0) {
-            actionList.getChildAt(0).requestFocus();
-        }
-    }
-
-    private void addAiActionItem(LinearLayout container, String title, Runnable onClick) {
-        TextView btn = new TextView(this);
-        btn.setText(title);
-        btn.setTextSize(15.5f);
-        btn.setTextColor(Design.TEXT);
-        btn.setTypeface(getResources().getFont(R.font.outfit), Typeface.BOLD);
-        Fonts.variation(btn, "'wght' 650");
-        btn.setShadowLayer(3 * density, 0, 1 * density, 0xAA000000);
-        btn.setPadding((int) (16 * density), (int) (12 * density), (int) (16 * density), (int) (12 * density));
-        btn.setFocusable(true);
-        btn.setClickable(true);
-
-        StateListDrawable bg = new StateListDrawable();
-        GradientDrawable on = new GradientDrawable();
-        on.setColor(Design.ACCENT);
-        on.setCornerRadius(12 * density);
-        GradientDrawable off = new GradientDrawable();
-        off.setColor(Design.SURFACE_RAISED);
-        off.setCornerRadius(12 * density);
-        bg.addState(new int[]{android.R.attr.state_focused}, on);
-        bg.addState(new int[]{}, off);
-        btn.setBackground(bg);
-        btn.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}}, new int[]{Design.ON_ACCENT, Design.TEXT}));
-
-        btn.setOnClickListener(v -> onClick.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = (int) (6 * density);
-        container.addView(btn, lp);
-    }
-
-    private void smartBoostTv() {
-        new Thread(() -> {
-            try {
-                File cache = getCacheDir();
-                if (cache != null && cache.isDirectory()) {
-                    File[] files = cache.listFiles();
-                    if (files != null) for (File f : files) f.delete();
-                }
-            } catch (Exception ignored) {}
-            CacheCleaner.maybeRun(getApplicationContext(), 1);
-            System.gc();
-            handler.post(() -> Toast.makeText(this, "✨ Gemini AI: Memori & cache TV berjaya dioptimumkan!", Toast.LENGTH_SHORT).show());
-        }, "gemini-boost").start();
-    }
-
-    private void showAiTipsDialog() {
-        AlertDialog dialog = new AlertDialog.Builder(this, R.style.Theme_TvHome_GlassDialog)
-                .setTitle("💡 Tips Pintar Glass TV")
-                .setMessage("• Tekan lama butang HOME (Hold 500ms) untuk buka Popup Tetapan di mana-mana aplikasi atau skrin utama.\n\n"
-                        + "• Tekan sekali butang HOME untuk kembali ke paparan utama.\n\n"
-                        + "• Koleksi Wallpaper 4K dijana daripada Pexels & Unsplash mengikut kategori.\n\n"
-                        + "• Azan & Waktu Solat diselaraskan secara tepat dengan zon JAKIM Malaysia.\n\n"
-                        + "• Gunakan Gemini AI untuk membersihkan cache dan menyegarkan TV anda secara pantas.")
-                .setPositiveButton("Faham", null)
-                .show();
-        styleGlassDialog(dialog);
-        if (dialog.getWindow() != null) {
-            int w = Math.min((int) (520 * density), getResources().getDisplayMetrics().widthPixels - (int) (120 * density));
-            int h = Math.min((int) (430 * density), (int) (getResources().getDisplayMetrics().heightPixels * 0.68f));
-            dialog.getWindow().setLayout(w, h);
-        }
-    }
-
-    private void showAiWeatherSummaryDialog(String town, String wxStr) {
-        AlertDialog dialog = new AlertDialog.Builder(this, R.style.Theme_TvHome_GlassDialog)
-                .setTitle("🌦️ Analisis Cuaca & Jerebu Pintar")
-                .setMessage("📍 Lokasi: " + town + "\n\n"
-                        + "📊 Status Terkini: " + wxStr + "\n\n"
-                        + "ℹ️ Data cuaca disegerakkan daripada Open-Meteo dan bacaan Indeks Pencemar Udara (IPU) rasmi stesen Jabatan Alam Sekitar Malaysia (APIMS DOE).\n\n"
-                        + "💡 Saranan AI: Keadaan udara selamat dan memuaskan. Sangat sesuai untuk bersantai bersama keluarga.")
-                .setPositiveButton("OK", null)
-                .show();
-        styleGlassDialog(dialog);
-        if (dialog.getWindow() != null) {
-            int w = Math.min((int) (520 * density), getResources().getDisplayMetrics().widthPixels - (int) (120 * density));
-            int h = Math.min((int) (430 * density), (int) (getResources().getDisplayMetrics().heightPixels * 0.68f));
-            dialog.getWindow().setLayout(w, h);
-        }
-    }
-
-    private void showAiIslamicDialog(String town) {
-        WeeklyAyah.Ayah ayah = WeeklyAyah.last(this);
-        String ayahTxt = (ayah != null) ? (ayah.arabic + "\n\n\"" + ayah.malay + "\"\n(" + ayah.reference + ")") : "Tiada doa harian.";
-        AlertDialog dialog = new AlertDialog.Builder(this, R.style.Theme_TvHome_GlassDialog)
-                .setTitle("🕌 Waktu Solat & Doa Hari Ini")
-                .setMessage("📍 Zon JAKIM: " + town + "  •  " + PrayerTimes.getHijriDate() + "\n\n"
-                        + "⏳ Solat Seterusnya: " + PrayerTimes.getNextPrayerSummary(this) + "\n\n"
-                        + "📖 Ayat Pilihan / Doa Harian:\n" + ayahTxt)
-                .setPositiveButton("Tutup", null)
-                .show();
-        styleGlassDialog(dialog);
-        if (dialog.getWindow() != null) {
-            int w = Math.min((int) (520 * density), getResources().getDisplayMetrics().widthPixels - (int) (120 * density));
-            int h = Math.min((int) (440 * density), (int) (getResources().getDisplayMetrics().heightPixels * 0.70f));
-            dialog.getWindow().setLayout(w, h);
-        }
     }
 
     void showWallpaperUploadQrDialog() {

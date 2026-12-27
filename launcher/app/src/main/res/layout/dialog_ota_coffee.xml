@@ -30,7 +30,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Kemas Kini Sistem &amp; Sokongan"
+                android:text="Kemas Kini Glass TV &amp; Sokongan"
                 android:textColor="?attr/tnText"
                 android:textSize="18sp"
                 android:fontFamily="@font/outfit"
@@ -40,7 +40,7 @@
                 android:id="@+id/tvVersionSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Glass TV Home v3.1.4 • Enjin Auto-Update (OTA)"
+                android:text="Glass TV Home"
                 android:textColor="?attr/tnMuted"
                 android:textSize="12sp"
                 android:fontFamily="@font/outfit"
@@ -76,7 +76,7 @@
                     android:id="@+id/tvAutoStatus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="✅ Auto-Update: Aktif (03:30 AM)"
+                    android:text="Semakan automatik"
                     android:textColor="?attr/tnText"
                     android:textSize="13sp"
                     android:fontFamily="@font/outfit"
@@ -85,7 +85,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Kemas kini dimuat turun dan dipasang di latar belakang tanpa mengganggu tontonan."
+                    android:text="Semak apabila skrin utama dibuka selepas 12 jam. Pemasangan memerlukan pengesahan."
                     android:textColor="?attr/tnMuted"
                     android:textSize="11sp"
                     android:fontFamily="@font/outfit"
@@ -106,24 +106,6 @@
                 android:gravity="center"
                 android:focusable="true"
                 android:clickable="true"
-                android:nextFocusDown="@+id/btnChangeTime"
-                android:nextFocusRight="@+id/btnClose"
-                android:layout_marginBottom="8dp" />
-
-            <TextView
-                android:id="@+id/btnChangeTime"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_dialog_btn"
-                android:text="⏱️ Tukar Waktu Auto-Update"
-                android:textColor="?attr/tnText"
-                android:textSize="12.5sp"
-                android:fontFamily="@font/outfit"
-                android:textStyle="bold"
-                android:gravity="center"
-                android:focusable="true"
-                android:clickable="true"
-                android:nextFocusUp="@+id/btnCheckNow"
                 android:nextFocusDown="@+id/btnToggleAuto"
                 android:nextFocusRight="@+id/btnClose"
                 android:layout_marginBottom="8dp" />
@@ -133,7 +115,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="40dp"
                 android:background="@drawable/bg_dialog_btn"
-                android:text="⚡ Matikan Auto-Update"
+                android:text="Matikan semakan automatik"
                 android:textColor="?attr/tnText"
                 android:textSize="12.5sp"
                 android:fontFamily="@font/outfit"
@@ -141,7 +123,7 @@
                 android:gravity="center"
                 android:focusable="true"
                 android:clickable="true"
-                android:nextFocusUp="@+id/btnChangeTime"
+                android:nextFocusUp="@+id/btnCheckNow"
                 android:nextFocusDown="@+id/btnClose"
                 android:nextFocusRight="@+id/btnClose" />
         </LinearLayout>

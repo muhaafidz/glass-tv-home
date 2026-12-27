@@ -40,8 +40,6 @@ public final class AppUpdateManager {
     private static final String PREFS_NAME = "update_prefs";
     private static final String KEY_LAST_CHECK = "last_check_timestamp";
     public static final String KEY_AUTO_UPDATE = "pref_auto_update";
-    public static final String KEY_AUTO_UPDATE_TIME = "pref_auto_update_time";
-    public static final String DEFAULT_AUTO_UPDATE_TIME = "03:30 AM";
 
     public static final String KEY_UPDATE_AVAILABLE = "update_available";
     public static final String KEY_NEW_VERSION_NAME = "new_version_name";
@@ -108,18 +106,6 @@ public final class AppUpdateManager {
         if (context == null) return;
         SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         sp.edit().putBoolean(KEY_AUTO_UPDATE, enabled).apply();
-    }
-
-    public static String getAutoUpdateTime(Context context) {
-        if (context == null) return DEFAULT_AUTO_UPDATE_TIME;
-        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return sp.getString(KEY_AUTO_UPDATE_TIME, DEFAULT_AUTO_UPDATE_TIME);
-    }
-
-    public static void setAutoUpdateTime(Context context, String time) {
-        if (context == null) return;
-        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        sp.edit().putString(KEY_AUTO_UPDATE_TIME, time != null ? time : DEFAULT_AUTO_UPDATE_TIME).apply();
     }
 
     public static void checkAutoUpdateIfDue(Activity activity) {
