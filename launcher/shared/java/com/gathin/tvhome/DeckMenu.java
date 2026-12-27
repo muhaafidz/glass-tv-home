@@ -46,7 +46,7 @@ final class DeckMenu extends LinearLayout {
         header.setTextColor(0xffa9eedb);
         for(int i=0;i<options.length;i++) {
             int position=i;
-            TextView row=line((i==active?"✓   ":"")+options[i],18,48);
+            TextView row=line((i==active?"✓   ":"")+options[i],18,options.length>6?40:48);
             row.setFocusable(true);
             row.setOnFocusChangeListener((view,focused)->highlight(row,focused));
             row.setOnClickListener(v->select.accept(position));

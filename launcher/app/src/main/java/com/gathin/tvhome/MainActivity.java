@@ -249,6 +249,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return ids;
             }
             public String label(String key){return adapter.nameAt(adapter.positionOf(key));}
+            public void launch(String key){
+                adapter.launchAt(adapter.positionOf(key),deck!=null?deck:grid);
+            }
+            public void featureChanged(){
+                applyMinimal();
+                if(deck!=null)deck.bind();
+                else adapter.notifyDataSetChanged();
+            }
             public void changed(String focus){
                 reloadTiles();
                 if(deck!=null) deck.restore(focus);
@@ -259,6 +267,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         });
         adapter.shelf=actions.model;
+        adapter.features=actions.features;
+        applyMinimal();
+    }
+
+    private void applyMinimal(){
+        View hint=findViewById(R.id.sorotHint);
+        boolean minimal=actions.features.minimal();
+        if(hint!=null)hint.setVisibility(minimal?View.GONE:View.VISIBLE);
+        View greeting=findViewById(R.id.greeting);
+        if(greeting!=null)greeting.setVisibility(minimal?View.GONE:View.VISIBLE);
+    }
+    void showFeatures(Runnable back){
+        manageSafely(()->actions.features.open(back));
+    }
+    boolean hasFolders(){return actions.features.folders();}
+    void openFolders(){
+        actions.features.browse(false);
     }
 
     private void manageSafely(Runnable task){
@@ -325,6 +350,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             public void open(int i, View source) { adapter.launchAt(i, source); }
             public String key(int i){return adapter.keyAt(i);}
+            public Features features(){return actions.features;}
             public boolean pinned(int i){return actions.model.pins.contains(key(i));}
             public void pin(int i){appOptions(key(i));}
             public void settings() { showSettingsPopup(); }
@@ -1440,6 +1466,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if(intent!=null)setIntent(intent);
         if (intent != null && intent.getBooleanExtra("open_settings", false)) {
             if (screensaverActive) dismissScreensaver();
             showSettingsPopup();
@@ -1854,6 +1881,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && deck != null) updateDeckStatus();
+        if(hasFocus && actions!=null)actions.features.tryStartup(
+                getSharedPreferences("launch",MODE_PRIVATE).getBoolean("setup_v8",false) && !settingUp(),
+                ChildModeManager.isChildModeEnabled(this));
         if (hasFocus) showCardPrompt();
         // The canvas drifts only while Home itself has focus: a dialog, menu or app over it pauses it.
         if (hasFocus) paletteCheck(false);   // e.g. the theme was changed in Settings, now closed
@@ -2677,6 +2707,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (event.getAction() == KeyEvent.ACTION_UP) {
                 dismissScreensaver();
             }
+            return true;
+        }
+        if(deck==null && openMenu==null && actions!=null && hasFolders() && event.getKeyCode()==KeyEvent.KEYCODE_MENU){
+            if(event.getAction()==KeyEvent.ACTION_UP)openFolders();
             return true;
         }
         if (deck != null && openMenu == null && event.getKeyCode()==KeyEvent.KEYCODE_MENU) {

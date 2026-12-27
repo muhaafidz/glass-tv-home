@@ -1,6 +1,6 @@
 # Glass TV 8.0 · Android TV release candidate
 
-**Private testing only.** This branch builds 8.0.0-rc3. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
+**Private testing only.** This branch builds 8.0.0-rc4. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
 
 ## Which build to try
 
@@ -11,7 +11,7 @@
 | Home screens | Lautan, Petak, Ufuk, Rimba | Lautan, Petak, Ufuk, Rimba, Tenang, Sorot |
 | Apps | Installed TV apps exposing a Leanback launch activity | Existing app discovery, profiles and locks |
 | Local services | Clock and date | Includes network weather, prayer, daily reading and device tools |
-| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc3 |
+| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc4 |
 | Android | TV with Android 8 or later, targets API 36 | Android 8 or later, targets API 34 |
 
 Use Studio to try the design alongside an existing installation. Open it from Apps and leave default Home unchanged for the first test. Some manufacturers restrict launcher selection. If the TV supports it, use **Settings → Default home** to choose a launcher. Select the previous launcher again before removing Studio. Android settings names vary by device. Avoid disabling the original launcher. If the default picker is unavailable, open Studio as an app.
@@ -27,7 +27,17 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 5. In Lautan, Petak, Ufuk and Rimba, press Menu or move up from the first row to the top-right control and press OK. Use All apps to browse beyond the first four. Back returns to the shortcuts. Studio only shows apps with a TV launch activity.
 6. Select **Settings → Run setup again** in Studio. In Home open **Appearance → Run setup again**. Existing Home installations with launch history skip first-run setup. Fixed layouts hide grid size, compact layout and wallpaper controls. Daily reading moves to the quick menu if enabled.
 
-## RC3 changes for testers
+## RC4 optional features
+
+Open **Settings → Features** in Studio or **Settings → My apps → Features** in Home. All four options start off, including on upgrades from RC3. They apply across layouts in the same edition.
+
+- **Minimal mode** hides favourite stars, the Home brand and navigation hints on the four illustrated layouts. The library keeps its page information. Tenang and Sorot hide the greeting and favourite marks. Sorot also hides its remote hint. App names, Settings and saved favourites remain available.
+- **Folders** adds a Folders choice under All apps. On Tenang and Sorot, press Menu or choose **Settings → My apps → Folders**. Hold OK on an app and choose Folders to create a group or change membership. Select Folders again in Features to edit groups or turn them off. Membership survives turning the feature off. Hidden apps stay out of folder lists. Deleting a folder leaves the apps installed.
+- **App icons** offers Monochrome and Themed initials. Hold OK on an app and choose Icon style to make an exception. Choose Follow theme to remove the exception. Selecting Original globally suspends all overrides.
+- **Startup app** uses the first eligible Home visit after a reboot. Select Off to disable. The TV must expose Android’s boot counter and make Glass TV the default launcher. Opening Glass TV from Apps alone does not trigger it. It saves the attempt before opening the app, skips missing or hidden apps and skips Home Child Mode. It adds no service, permission or boot receiver. Standby usually does not reboot a TV.
+- **Reset features** asks for confirmation and clears folder membership, styles and startup choices. Pins, app order, hidden apps and the selected layout stay intact.
+
+## Earlier RC3 changes for testers
 
 - RC3 test APKs use the same local test certificate as RC2. Install only over a matching test build. Studio imports RC2's ambiguous group of four as suggestions in the previous order. Pin the ones you actually want to keep. Home keeps the previous manually arranged order underneath its new favourites.
 - In **Studio → Layout** or **Colour**, browse the small illustration with the remote. OK commits and Back cancels. The previous row stays selected. In **Home → Appearance**, choose a preview, then close Settings to apply the new theme. Miniatures are representative. Installed app logos vary by device.
@@ -35,10 +45,14 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 - Weather and air quality have separate observation times. The dashboard dates the last good forecast. A dash indicates unavailable data. Studio remains offline and does not include those services.
 - Pair phone uploads with the current QR code. Closing the dialog ends that session. The link grants access to the corresponding transfer page, including photo management on the wallpaper page. Use only on trusted private Wi-Fi. HTTP does not encrypt traffic. Keep the QR and URL private.
 
-### Manual RC3 checks still required
+### Manual RC4 checks still required
 
 | Scenario | Expected result |
 |---|---|
+| Upgrade from RC3, then switch layouts | Pins and hidden apps persist. All new features start off. Check every layout with Minimal mode on and off. |
+| Folders, locks and app changes | Add two apps. Hide one and lock the other in Home Child Mode. Confirm hidden apps disappear and locked apps require the PIN. Disable and re-enable folders. |
+| Icon overrides | Set initials, override one app with Original, scroll, switch layout and reboot. Restore Original globally and check recycled tiles for stale filters. |
+| Startup app on a supported TV | Reboot with Glass TV as default. Return Home repeatedly and restart the launcher process. Verify one launch only. Repeat with the app hidden, with Child Mode active and with a different default. Expect zero launches. |
 | Upgrade from RC2 with four Studio suggestions | Order retained, no implicit stars. Pin one, install another app and reboot. Only the explicit choice is starred. |
 | Long OK in every layout | Same actions. Back cancels. Reorder favourites independently. Fifth pin asks before replacement. |
 | Hide and restore all available apps | Settings remains reachable without a Menu key. No hidden app overrides a Child Mode restriction. |
@@ -53,7 +67,7 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 
 *Four TV layouts, four favourite apps and a home screen that works offline.*
 
-Choose the sweeping blue of Lautan, the quiet grid of Petak, the sunset dock of Ufuk or the forest view of Rimba. Pick a colour, pin the apps your household uses most and reach the rest from All apps. Everything works with a directional remote. Reduce motion for gentler navigation.
+Choose the sweeping blue of Lautan, the quiet grid of Petak, the sunset dock of Ufuk or the forest view of Rimba. Pick a colour, pin the apps your household uses most and reach the rest from All apps. Everything works with a directional remote. Reduce motion for gentler navigation. Group your apps in folders, choose matching initials or hide extra hints with Minimal mode.
 
 Studio runs offline and has no ads, subscriptions or account sign-in. It launches TV apps already installed on your device. Streaming services, content and subscriptions are separate. Some TVs allow you to choose Studio as your default home. On others, launch it from Apps.
 
@@ -61,7 +75,7 @@ Studio runs offline and has no ads, subscriptions or account sign-in. It launche
 
 ### Studio privacy draft
 
-Glass TV Studio reads the names, icons and launch identifiers of installed Android TV apps to display and open them. It saves favourite, hidden and ordered app identifiers, language, layout, colour, motion and setup choices locally. Studio has no Internet permission, ads, analytics or developer account system. Its code sends no app list or preferences off the device. Clearing Studio storage or uninstalling removes its saved choices. Android, the store and apps opened from Studio have their own data practices.
+Glass TV Studio reads the names, icons and launch identifiers of installed Android TV apps to display and open them. It saves favourite, hidden and ordered app identifiers, language, layout, colour, motion and setup choices locally. Optional features can also store folder names, membership, icon choices, a startup app identifier and the last recorded Android boot count on the device. Studio has no Internet permission, ads, analytics or developer account system. Its code sends no app list or preferences off the device. Clearing Studio storage or uninstalling removes its saved choices. Android, the store and apps opened from Studio have their own data practices.
 
 Before publishing, add the actual seller identity, privacy contact, effective date and support URL, host the reviewed notice and complete store declarations. This draft applies only to Studio. Home has network services and different data flows.
 

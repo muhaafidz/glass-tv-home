@@ -80,7 +80,7 @@ final class ControlPanel extends LinearLayout {
             row.setOnFocusChangeListener((v,f)->{
                 if(f){mark(index);preview.render(this,index);}
             });
-            LayoutParams lp=new LayoutParams(-1,px(labels.length>7?38:45));
+            LayoutParams lp=new LayoutParams(-1,px(labels.length>8?34:labels.length>7?38:45));
             lp.topMargin=px(6);
             left.addView(row,lp);
         }
@@ -112,6 +112,54 @@ final class ControlPanel extends LinearLayout {
         String[] result=new String[values.length];
         for(int i=0;i<values.length;i++)result[i]=(values[i].equals(selected)?"✓   ":"")+name(values[i]);
         return result;
+    }
+
+    void feature(int index,String caption,String note,boolean enabled){
+        picture.removeAllViews();
+        picture.addView(new View(getContext()){
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas c){
+                c.scale(getWidth()/436f,getHeight()/245f);
+                p.setShader(new LinearGradient(0,0,436,245,0xff153b52,0xff302455,Shader.TileMode.CLAMP));
+                c.drawRect(0,0,436,245,p);
+                p.setShader(null);
+                p.setColor(0x194fdfdf);
+                c.drawCircle(84,248,181,p);
+                c.drawCircle(397,0,124,p);
+                if(index==1){
+                    p.setColor(0xff938de5);
+                    c.drawRoundRect(95,49,199,96,15,15,p);
+                    c.drawRoundRect(95,68,341,193,20,20,p);
+                    p.setColor(0xffc4bfff);
+                    c.drawRoundRect(95,84,341,193,20,20,p);
+                }
+                int count=index==0?1:3;
+                String[] labels=index==2?new String[]{"A","B","C"}:new String[]{"▶","♫","★"};
+                for(int i=0;i<count;i++){
+                    int x=218+(i-count/2)*70,y=index==1?138:121;
+                    LetterIcon tile=new LetterIcon(labels[i],i==0?0xffa9eedb:i==1?0xfffbc992:0xffe0e5ff);
+                    tile.setBounds(x-32,y-32,x+32,y+32);
+                    tile.draw(c);
+                }
+                if(index==3 || index==4){
+                    p.setTextSize(43);
+                    p.setColor(Color.WHITE);
+                    c.drawText(index==3?"→":"↺",334,135,p);
+                }
+            }
+        });
+        title.setSingleLine();
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(caption);
+        detail.setText(note);
+        chips.removeAllViews();
+        for(int n=0;n<5;n++){
+            View bar=new View(getContext());
+            bar.setBackground(DeckStyle.box(n==index?(enabled?0xffa9eedb:0xffc4bfff):0xff344355,px(3),0,0));
+            LayoutParams lp=new LayoutParams(px(n==index?51:19),px(5));
+            lp.rightMargin=px(6);
+            chips.addView(bar,lp);
+        }
     }
 
     void preview(String look,String palette,int[] classic,String caption,String note){

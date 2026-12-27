@@ -12,17 +12,21 @@ final class AppActions {
         List<String> visible();
         String label(String id);
         void changed(String focus);
+        void featureChanged();
+        void launch(String id);
     }
     private final Activity owner;
     private final Host host;
     private final String lang;
     private final SharedPreferences prefs;
     final ShelfOrder model;
+    final Features features;
 
     AppActions(Activity owner,String lang,Host host) {
         this.owner=owner;
         this.lang=lang;
         this.host=host;
+        features=new Features(owner,lang,host);
         prefs=owner.getSharedPreferences("shelf_v3",0);
         // RC2 saved suggested fillers as pins. Preserve their order without assuming intent.
         String legacy=owner.getSharedPreferences("home",0).getString("pins","");
@@ -72,14 +76,20 @@ final class AppActions {
         if(id==null || !host.visible().contains(id)) return;
         boolean pinned=model.pins.contains(id);
         String title=label(id);
-        String[] rows={
+        List<String> rows=new ArrayList<>(Arrays.asList(
             pinned?tr("Unpin","Nyahsemat","Lepas pin"):tr("Pin to favourites","Semat kegemaran","Pin ke favorit"),
             tr("Move","Pindah","Pindahkan"),
             tr("Hide from Home","Sembunyi dari Utama","Sembunyikan dari Beranda"),
-            tr("App info","Info aplikasi","Info aplikasi"),
-            tr("Cancel","Batal","Batal")};
-        DeckMenu.show(owner,title,rows,-1,i->{
+            tr("App info","Info aplikasi","Info aplikasi")));
+        int folder=features.folders()?rows.size():-1;
+        if(folder>=0)rows.add(features.folderTitle());
+        int icon=features.icons()!=0?rows.size():-1;
+        if(icon>=0)rows.add(tr("Icon style","Gaya ikon","Gaya ikon"));
+        rows.add(tr("Cancel","Batal","Batal"));
+        DeckMenu.show(owner,title,rows.toArray(new String[0]),-1,i->{
             if(!host.visible().contains(id)) return;
+            if(i==folder){features.assign(id);return;}
+            if(i==icon){features.chooseIcon(id);return;}
             switch(i) {
                 case 0:
                     if(pinned){model.pins.remove(id);commit(id);}

@@ -45,8 +45,8 @@ class DeckSnapshots {
             root.addView(deck)
             root.addView(View(paparazzi.context).apply { setBackgroundColor(0x94000000.toInt()) })
             val panel=ControlPanel(paparazzi.context,"Glass TV Studio",arrayOf(
-                "Layout","Colour","Reduce motion  ·  Off","My apps","Hidden apps  ·  0",
-                "Default home","Run setup again","Licences"),3,
+                "Layout","Colour","Reduce motion  ·  Off","Features","My apps","Hidden apps  ·  0",
+                "Default home","Run setup again","Licences"),4,
                 {view,_ -> view.preview(look,palette,null,"Petak   /   Ink","Hold OK on an app to pin, move or hide it.") },{})
             val params=android.widget.FrameLayout.LayoutParams(1692,912,android.view.Gravity.CENTER)
             root.addView(panel, params)
@@ -60,6 +60,15 @@ class DeckSnapshots {
     @Test fun petak() = render(false, "paper")
     @Test fun ink() = render(false, "ink")
     @Test fun studioSettings() = render(false, "ink", true)
+    @Test fun features(){
+        val root=android.widget.FrameLayout(paparazzi.context)
+        root.setBackgroundColor(0xff080f19.toInt())
+        val rows=arrayOf("Minimal mode   ·   Off","Folders   ·   On","App icons   ·   Original","Startup app   ·   Off","Reset features")
+        val panel=ControlPanel(paparazzi.context,"Features",rows,1,
+            {view,i -> view.feature(i,rows[i],"Group apps locally. Turning this off keeps your folders.",true) },{})
+        root.addView(panel,android.widget.FrameLayout.LayoutParams(1692,912,android.view.Gravity.CENTER))
+        paparazzi.snapshot(root)
+    }
     @Test fun colourPicker(){
         val root=android.widget.FrameLayout(paparazzi.context)
         root.setBackgroundColor(0xff080f19.toInt())

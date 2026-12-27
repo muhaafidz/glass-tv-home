@@ -30,6 +30,11 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             for(Tile app:catalog) if(app.key.equals(key))return app.label;
             return null;
         }
+        public void featureChanged(){deck.bind();}
+        public void launch(String id){
+            int index=visible().indexOf(id);
+            if(index>=0)open(index,deck);
+        }
         public void changed(String focus){
             apps=new ArrayList<>(catalog);
             actions.model.apply(apps,app->app.key);
@@ -42,6 +47,15 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     private List<Tile> apps = Collections.emptyList();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private int generation;
+    private boolean catalogReady;
+    public Features features(){return actions.features;}
+    private void tryStartup(){
+        if(catalogReady)actions.features.tryStartup(prefs.getBoolean("ready",false),false);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused)tryStartup();
+    }
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         public void run() {
@@ -118,13 +132,15 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
                     Tile a=found.get(i),b=catalog.get(i);
                     same=a.key.equals(b.key) && a.label.equals(b.label) && Objects.equals(a.source,b.source);
                 }
-                if(same)return;
+                catalogReady=true;
+                if(same){tryStartup();return;}
                 catalog=found;
                 Set<String> present=new HashSet<>();
                 for(Tile item:found)present.add(item.key);
                 actions.model.retain(present);
                 actions.save();
                 host.changed(deck.focusedKey());
+                tryStartup();
             });
         });
     }
@@ -174,6 +190,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             tr("Layout","Susun atur","Tata letak"),
             tr("Colour","Warna","Warna"),
             tr("Reduce motion","Kurangkan gerakan","Kurangi gerakan")+"  ·  "+(reduced?tr("On","Aktif","Aktif"):tr("Off","Mati","Mati")),
+            actions.features.heading(),
             tr("My apps","Aplikasi saya","Aplikasi saya"),
             tr("Hidden apps","Aplikasi tersembunyi","Aplikasi tersembunyi")+"  ·  "+actions.model.hidden.size(),
             tr("Default home","Pelancar utama","Peluncur utama"),
@@ -184,6 +201,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             tr("Browse layouts. Press OK to apply or Back to cancel.","Pilih susun atur. OK untuk guna, Kembali untuk batal.","Pilih tata letak. OK untuk terapkan, Kembali untuk batal."),
             tr("Each layout remembers its colour.","Warna disimpan bagi setiap susun atur.","Warna disimpan untuk tiap tata letak."),
             tr("Turn off focus animations.","Matikan animasi fokus.","Matikan animasi fokus."),
+            tr("Minimal mode, folders, icons and startup app.","Mod minimal, folder, ikon dan aplikasi mula.","Mode minimal, folder, ikon dan aplikasi awal."),
             tr("Hold OK on an app to pin, move or hide it.","Tahan OK untuk semat, pindah atau sembunyi.","Tahan OK untuk pin, pindah atau sembunyikan."),
             tr("Choose a hidden app to restore it.","Pilih aplikasi untuk dipaparkan semula.","Pilih aplikasi untuk ditampilkan kembali."),
             tr("Choose your launcher in Android settings if supported.","Pilih pelancar dalam tetapan Android jika disokong.","Pilih peluncur di pengaturan Android jika didukung."),
@@ -216,17 +234,18 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
                     drawHome();
                     settings(i);
                     break;
-                case 3: actions.manage(); break;
-                case 4: actions.restore(); break;
-                case 5:
+                case 3: actions.features.open(()->settings(3)); break;
+                case 4: actions.manage(); break;
+                case 5: actions.restore(); break;
+                case 6:
                     for(String action:new String[]{Settings.ACTION_HOME_SETTINGS,Settings.ACTION_SETTINGS}) {
                         try {startActivity(new Intent(action));return;}
                         catch(ActivityNotFoundException | SecurityException ignored){}
                     }
                     Toast.makeText(this,tr("Unavailable","Tiada","Tidak tersedia"),Toast.LENGTH_SHORT).show();
                     break;
-                case 6: setup(); break;
-                case 7: notices(); break;
+                case 7: setup(); break;
+                case 8: notices(); break;
             }
         });
     }
@@ -257,6 +276,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if(intent!=null)setIntent(intent);
         deck.first();
     }
     @Override protected void onResume() {

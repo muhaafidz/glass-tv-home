@@ -751,6 +751,12 @@ public final class ModernSettingsDialog {
                         copy(activity, "Run setup again", "Ulang persediaan", "Ulang pengaturan"),
                         null, () -> { dismissCurrent(); activity.showWelcome(); }));
             } else if (tab == TAB_APPS) {
+                rightContent.addView(buildCardRow(activity,density,outfit,
+                        copy(activity,"Features","Ciri pilihan","Fitur"),
+                        copy(activity,"Minimal mode, folders, icons and startup app","Mod minimal, folder, ikon dan aplikasi mula","Mode minimal, folder, ikon dan aplikasi awal"),
+                        ()->activity.showFeatures(refresh)));
+                if(activity.hasFolders())rightContent.addView(buildCardRow(activity,density,outfit,
+                        copy(activity,"Folders","Folder","Folder"),null,activity::openFolders));
                 rightContent.addView(buildCardRow(activity, density, outfit,
                         copy(activity,"Manage apps","Urus aplikasi","Kelola aplikasi"),
                         copy(activity,"Hold OK on any app to pin, move or hide it","Tahan OK untuk semat, pindah atau sembunyi","Tahan OK untuk pin, pindah atau sembunyikan"),

@@ -133,6 +133,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     private final List<Entry> items = new ArrayList<>();
     /** The order someone arranged the tiles in, by key (see {@link #keyAt}); empty until they do. */
     ShelfOrder shelf;
+    Features features;
     private final List<String> arranged = new ArrayList<>();
     private static final String ORDER_PREFS = "tiles", ORDER_KEY = "order";
     /** Rebind payload: only whether the tile's name shows, which depends on being in the dock. */
@@ -337,14 +338,17 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         Entry e = items.get(position);
         h.name.setText(e.name);
         boolean pinned=shelf!=null && shelf.pins.contains(keyAt(position));
-        h.card.findViewById(R.id.favouriteMark).setVisibility(pinned?View.VISIBLE:View.GONE);
+        h.card.findViewById(R.id.favouriteMark).setVisibility(pinned && (features==null||!features.minimal())?View.VISIBLE:View.GONE);
         h.card.setContentDescription((pinned?"★ ":"")+e.name);
         h.name.setVisibility(position < dockSize ? View.INVISIBLE : View.VISIBLE);   // the dock has no labels
         boolean focused = h.card.isFocused();   // a rebind after reload() can hit the focused tile
         h.name.setAlpha(focused ? 1f : 0f);
         h.card.setScaleX(focused ? FOCUS_SCALE : 1f);
         h.card.setScaleY(focused ? FOCUS_SCALE : 1f);
-        if (e.banner != null) {
+        int mode=features!=null && position<=lastMovable()?features.icon(keyAt(position)):0;
+        LetterIcon.style(h.banner,mode);
+        LetterIcon.style(h.icon,mode);
+        if (mode!=FeatureRules.LETTER && e.banner != null) {
             h.banner.setImageDrawable(e.banner);
             h.banner.setVisibility(View.VISIBLE);
             h.icon.setVisibility(View.GONE);
@@ -352,7 +356,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         } else {
             h.banner.setImageDrawable(null);
             h.banner.setVisibility(View.GONE);
-            h.icon.setImageDrawable(e.icon);
+            h.icon.setImageDrawable(mode==FeatureRules.LETTER?new LetterIcon(e.name,Design.ACCENT):e.icon);
             h.icon.setVisibility(View.VISIBLE);
             h.label.setText(e.label);
             h.label.setVisibility(View.VISIBLE);

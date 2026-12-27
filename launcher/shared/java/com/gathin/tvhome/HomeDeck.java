@@ -19,6 +19,7 @@ import java.util.Locale;
 /** Six genuine focus targets. Only the visible page owns image views, even with hundreds of apps. */
 final class HomeDeck extends FrameLayout {
     interface Host {
+        default Features features(){return null;}
         int count();
         String label(int index);
         Drawable art(int index);
@@ -202,6 +203,10 @@ final class HomeDeck extends FrameLayout {
         empty=host.count()==0;
         if (library && empty) library=false;
         selected=Math.max(0,Math.min(selected,(library?host.count():6)-1));
+        Features features=host.features();
+        boolean minimal=features!=null && features.minimal();
+        brand.setVisibility(minimal&&!library?INVISIBLE:VISIBLE);
+        counter.setVisibility(minimal&&!library&&!empty?INVISIBLE:VISIBLE);
         brand.setText(library?tr("All apps","Semua aplikasi","Semua aplikasi"):"glass tv");
         for(int i=0;i<cells.length;i++){
             int app=appIndex(i);
@@ -211,10 +216,12 @@ final class HomeDeck extends FrameLayout {
             if (!show) { icons[i].setImageDrawable(null); continue; }
             String text=app>=0?host.label(app):i==4?tr("All apps","Semua aplikasi","Semua aplikasi"):
                     tr("Settings","Tetapan","Pengaturan");
-            if(app>=0 && host.pinned(app)) text="★ "+text;
+            if(!minimal && app>=0 && host.pinned(app)) text="★ "+text;
             names[i].setText(style.sea?text.toUpperCase(Locale.forLanguageTag(lang)):text);
             cells[i].setContentDescription(text);
-            Drawable icon=app>=0?host.art(app):getContext().getDrawable(i==4?R.drawable.glass_library:R.drawable.glass_controls);
+            int mode=app>=0 && features!=null?features.icon(keys[i]):0;
+            Drawable icon=mode==FeatureRules.LETTER?new LetterIcon(host.label(app),style.accent):
+                    app>=0?host.art(app):getContext().getDrawable(i==4?R.drawable.glass_library:R.drawable.glass_controls);
             if (icon!=null && icon.getConstantState()!=null) icon=icon.getConstantState().newDrawable(getResources());
             icons[i].setImageDrawable(icon);
             paint(i,cells[i].hasFocus());
@@ -224,7 +231,7 @@ final class HomeDeck extends FrameLayout {
     }
 
     void updateIcon(String id,Drawable drawable) {
-        for(int i=0;i<keys.length;i++) if(id.equals(keys[i])) {
+        for(int i=0;i<keys.length;i++) if(id.equals(keys[i]) && !(icons[i].getDrawable() instanceof LetterIcon)) {
             Drawable.ConstantState state=drawable.getConstantState();
             icons[i].setImageDrawable(state==null?drawable:state.newDrawable(getResources()));
         }
@@ -235,7 +242,7 @@ final class HomeDeck extends FrameLayout {
         int foreground=focused?style.selected:style.text;
         names[slot].setTextColor(foreground);
         if (appIndex(slot)<0) icons[slot].setColorFilter(foreground);
-        else icons[slot].clearColorFilter();
+        else LetterIcon.style(icons[slot],host.features()==null?0:host.features().icon(keys[slot]));
         if (style.sea) {
             cell.setBackground(focused?new Blade():null);
         } else {
@@ -265,13 +272,19 @@ final class HomeDeck extends FrameLayout {
         int app=appIndex(slot);
         if (app>=0) host.open(app,cells[slot]);
         else if (slot==4 && host.count()>0) {
-            homeSlot=4;
-            library=true;
-            selected=0;
-            bind();
-            focusCurrent();
+            Features f=host.features();
+            if(f!=null && f.folders())f.library(this::openLibrary);
+            else openLibrary();
         } else if (slot==5) host.settings();
         else android.widget.Toast.makeText(getContext(),tr("No TV apps installed","Tiada aplikasi TV","Belum ada aplikasi TV"),android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void openLibrary(){
+        homeSlot=4;
+        library=true;
+        selected=0;
+        bind();
+        focusCurrent();
     }
 
     private boolean move(int key,KeyEvent event) {
