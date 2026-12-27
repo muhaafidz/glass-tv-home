@@ -165,6 +165,7 @@ public final class ProfileAvatarHelper {
             new Thread(() -> {
                 try {
                     URL u = new URL(path);
+                    GlassApplication.requireOnline();
                     HttpURLConnection conn = (HttpURLConnection) u.openConnection();
                     conn.setConnectTimeout(8000);
                     conn.setReadTimeout(12000);

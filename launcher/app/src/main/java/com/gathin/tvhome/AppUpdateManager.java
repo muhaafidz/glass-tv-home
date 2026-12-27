@@ -109,6 +109,7 @@ public final class AppUpdateManager {
     }
 
     public static void checkAutoUpdateIfDue(Activity activity) {
+        if(!GlassApplication.online()) return;
         if (activity == null || !isAutoUpdateEnabled(activity)) return;
         SharedPreferences sp = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         long lastCheck = sp.getLong(KEY_LAST_CHECK, 0);
@@ -128,6 +129,7 @@ public final class AppUpdateManager {
             new java.util.concurrent.atomic.AtomicBoolean();
 
     public static void checkForUpdates(Activity activity, boolean manualCheck) {
+        if(manualCheck ? !GlassApplication.available(activity) : !GlassApplication.online()) return;
         if (activity == null || activity.isFinishing()) return;
 
         if (!checking.compareAndSet(false, true)) return;
@@ -210,6 +212,7 @@ public final class AppUpdateManager {
     }
 
     private static HttpURLConnection open(String url) throws IOException {
+        GlassApplication.requireOnline();
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(8000);

@@ -180,6 +180,7 @@ final class Azan {
 
     /** Fetches the recording once in the background. */
     static void fetch(Context ctx, String soundKey) {
+        if(!GlassApplication.online()) return;
         if (SOUND_CHIME.equals(soundKey) || SOUND_SILENT.equals(soundKey)) return;
         final Context app = ctx.getApplicationContext();
         new Thread(() -> {
@@ -203,6 +204,7 @@ final class Azan {
             File part = new File(app.getFilesDir(), fileName + ".part");
             HttpURLConnection c = null;
             try {
+                GlassApplication.requireOnline();
                 c = (HttpURLConnection) new URL(url).openConnection();
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(30000);

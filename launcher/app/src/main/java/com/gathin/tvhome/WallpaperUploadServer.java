@@ -81,6 +81,7 @@ public class WallpaperUploadServer {
         return "127.0.0.1";
     }
 
+    final UploadSession session=new UploadSession();
     public int getPort() {
         if (serverSocket != null && serverSocket.isBound()) {
             return serverSocket.getLocalPort();
@@ -89,6 +90,7 @@ public class WallpaperUploadServer {
     }
 
     public synchronized boolean start() {
+        if(!GlassApplication.online()) return false;
         if (running) return true;
         int[] candidatePorts = new int[]{port, 8080, 8888, 8081, 9090, 0};
         for (int p : candidatePorts) {
@@ -158,6 +160,7 @@ public class WallpaperUploadServer {
             ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
             int prev3 = 0, prev2 = 0, prev1 = 0, b;
             while ((b = in.read()) != -1) {
+                if(headerBuf.size()>=16384)throw new java.io.IOException("Headers too long");
                 headerBuf.write(b);
                 if (prev3 == '\r' && prev2 == '\n' && prev1 == '\r' && b == '\n') {
                     break;
@@ -174,14 +177,11 @@ public class WallpaperUploadServer {
                 return;
             }
 
-            String requestLine = lines[0];
-            Log.d(TAG, "Request: " + requestLine);
+            if(!running || !GlassApplication.online()){client.close();return;}
+            String requestLine = session.route(lines[0]);
 
             if (requestLine.startsWith("OPTIONS")) {
                 String response = "HTTP/1.1 204 No Content\r\n" +
-                        "Access-Control-Allow-Origin: *\r\n" +
-                        "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
-                        "Access-Control-Allow-Headers: Content-Type\r\n" +
                         "Connection: close\r\n\r\n";
                 out.write(response.getBytes("UTF-8"));
                 out.flush();
@@ -203,9 +203,8 @@ public class WallpaperUploadServer {
             } else if (requestLine.startsWith("GET")) {
                 byte[] pageBytes = getHtmlPage().getBytes("UTF-8");
                 String response = "HTTP/1.1 200 OK\r\n" +
-                        "Content-Type: text/html; charset=UTF-8\r\n" +
+                        "Content-Type: text/html; charset=UTF-8\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n" +
                         "Content-Length: " + pageBytes.length + "\r\n" +
-                        "Access-Control-Allow-Origin: *\r\n" +
                         "Connection: close\r\n\r\n";
                 out.write(response.getBytes("UTF-8"));
                 out.write(pageBytes);
@@ -226,26 +225,13 @@ public class WallpaperUploadServer {
                     if (!customDir.exists()) customDir.mkdirs();
 
                     File targetFile = new File(customDir, "custom_" + System.currentTimeMillis() + ".jpg");
-                    FileOutputStream fos = new FileOutputStream(targetFile);
-
-                    byte[] buffer = new byte[8192];
-                    long remaining = contentLength;
-                    while (remaining > 0) {
-                        int toRead = (int) Math.min(buffer.length, remaining);
-                        int r = in.read(buffer, 0, toRead);
-                        if (r == -1) break;
-                        fos.write(buffer, 0, r);
-                        remaining -= r;
-                    }
-                    fos.flush();
-                    fos.close();
+                    UploadSession.receive(in,targetFile,contentLength,60L*1024*1024);
 
                     String json = "{\"status\":\"ok\",\"file\":\"" + targetFile.getName() + "\"}";
                     byte[] jsonBytes = json.getBytes("UTF-8");
                     String response = "HTTP/1.1 200 OK\r\n" +
                             "Content-Type: application/json; charset=UTF-8\r\n" +
                             "Content-Length: " + jsonBytes.length + "\r\n" +
-                            "Access-Control-Allow-Origin: *\r\n" +
                             "Connection: close\r\n\r\n";
                     out.write(response.getBytes("UTF-8"));
                     out.write(jsonBytes);
@@ -330,7 +316,6 @@ public class WallpaperUploadServer {
                     "Content-Type: image/jpeg\r\n" +
                     "Content-Length: " + bytes.length + "\r\n" +
                     "Cache-Control: max-age=3600\r\n" +
-                    "Access-Control-Allow-Origin: *\r\n" +
                     "Connection: close\r\n\r\n";
             out.write(response.getBytes("UTF-8"));
             out.write(bytes);
@@ -372,7 +357,6 @@ public class WallpaperUploadServer {
             String response = "HTTP/1.1 200 OK\r\n" +
                     "Content-Type: application/json; charset=UTF-8\r\n" +
                     "Content-Length: " + jsonBytes.length + "\r\n" +
-                    "Access-Control-Allow-Origin: *\r\n" +
                     "Connection: close\r\n\r\n";
             out.write(response.getBytes("UTF-8"));
             out.write(jsonBytes);
@@ -431,7 +415,6 @@ public class WallpaperUploadServer {
         String response = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/json; charset=UTF-8\r\n" +
                 "Content-Length: " + bytes.length + "\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(response.getBytes("UTF-8"));
         out.write(bytes);
@@ -824,7 +807,7 @@ public class WallpaperUploadServer {
                 "      statusMsg.style.display = 'none';\n" +
                 "\n" +
                 "      const xhr = new XMLHttpRequest();\n" +
-                "      xhr.open('POST', '/upload?name=' + encodeURIComponent(selectedFile.name), true);\n" +
+                "      xhr.open('POST', 'upload?name=' + encodeURIComponent(selectedFile.name), true);\n" +
                 "      xhr.setRequestHeader('Content-Type', selectedFile.type || 'image/jpeg');\n" +
                 "\n" +
                 "      xhr.upload.onprogress = (e) => {\n" +
@@ -864,7 +847,7 @@ public class WallpaperUploadServer {
                 "    }\n" +
                 "\n" +
                 "    function loadGallery() {\n" +
-                "      fetch('/api/list')\n" +
+                "      fetch('api/list')\n" +
                 "        .then(r => r.json())\n" +
                 "        .then(items => {\n" +
                 "          const listEl = document.getElementById('gallery-list');\n" +
@@ -878,7 +861,7 @@ public class WallpaperUploadServer {
                 "          for (const item of items) {\n" +
                 "            const enc = encodeURIComponent(item.name);\n" +
                 "            html += '<div class=\"photo-row' + (item.active ? ' active' : '') + '\">' +\n" +
-                "              '<img class=\"photo-thumb\" src=\"/thumb?file=' + enc + '\" alt=\"thumb\">' +\n" +
+                "              '<img class=\"photo-thumb\" src=\"thumb?file=' + enc + '\" alt=\"thumb\">' +\n" +
                 "              '<div class=\"photo-meta\">' +\n" +
                 "                '<div class=\"photo-name\">' + (item.active ? '✨ ' : '') + item.name + '</div>' +\n" +
                 "                '<div class=\"photo-sub\">' + item.date + ' • ' + item.size + '</div>' +\n" +
@@ -897,7 +880,7 @@ public class WallpaperUploadServer {
                 "    }\n" +
                 "\n" +
                 "    function selectSingle(fileName) {\n" +
-                "      fetch('/api/select?file=' + fileName, { method: 'POST' })\n" +
+                "      fetch('api/select?file=' + fileName, { method: 'POST' })\n" +
                 "        .then(r => r.json())\n" +
                 "        .then(() => {\n" +
                 "          loadGallery();\n" +
@@ -906,7 +889,7 @@ public class WallpaperUploadServer {
                 "\n" +
                 "    function deletePhoto(fileName) {\n" +
                 "      if (!confirm('Padam gambar ini dari skrin TV?')) return;\n" +
-                "      fetch('/api/delete?file=' + fileName, { method: 'POST' })\n" +
+                "      fetch('api/delete?file=' + fileName, { method: 'POST' })\n" +
                 "        .then(r => r.json())\n" +
                 "        .then(() => {\n" +
                 "          loadGallery();\n" +
@@ -914,7 +897,7 @@ public class WallpaperUploadServer {
                 "    }\n" +
                 "\n" +
                 "    function setSlideshow() {\n" +
-                "      fetch('/api/slideshow', { method: 'POST' })\n" +
+                "      fetch('api/slideshow', { method: 'POST' })\n" +
                 "        .then(r => r.json())\n" +
                 "        .then(() => {\n" +
                 "          loadGallery();\n" +

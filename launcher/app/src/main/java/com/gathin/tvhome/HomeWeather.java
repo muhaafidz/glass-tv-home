@@ -55,13 +55,15 @@ final class HomeWeather {
     /** The last line fetched, or null before the first. Reads storage only and re-localizes dynamically. */
     static Line last(Context ctx) {
         SharedPreferences p = prefs(ctx);
-        String w = p.getString("weather", null), a = p.getString("api", "");
-        if (w != null && !w.isEmpty() && !Character.isDigit(w.charAt(0))) {
+        long now=System.currentTimeMillis();
+        String w=ReadingPolicy.fresh(p.getLong("weather_at",0),now,REFRESH_MS*2)?p.getString("weather",null):null;
+        String a=ReadingPolicy.fresh(p.getLong("air_at",0),now,REFRESH_MS*2)?p.getString("api",""):"";
+        if (w != null && !w.isEmpty() && !Character.isDigit(w.charAt(0)) && w.charAt(0)!='-') {
             // An older line, with an emoji: dropped, and fetched again at once.
             w = "";
             p.edit().putLong("at", 0).putString("weather", "").apply();
         }
-        int iconCode = p.getInt("icon_code", -1);
+        int iconCode = w==null?-1:p.getInt("icon_code", -1);
         if (w != null && !w.isEmpty() && iconCode >= 0) {
             int degIdx = w.indexOf('°');
             if (degIdx > 0) {
@@ -95,13 +97,15 @@ final class HomeWeather {
 
     /** Fetches both parts. Network; never on the UI thread. Returns null when neither could be read. */
     static Line refresh(Context ctx, double lat, double lon) {
+        if(!GlassApplication.online()) return null;
         String weather = "", api = "";
         int color = 0, code = -1;
         boolean day = true;
         try {
             JSONObject now = new JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
                     + "&current=temperature_2m,weather_code,is_day,precipitation,rain&timezone=Asia%2FKuala_Lumpur")).getJSONObject("current");
-            code = now.optInt("weather_code");
+            code = now.optInt("weather_code",-1);
+            if(!ReadingPolicy.weather(now.optDouble("temperature_2m"),code)) throw new java.io.IOException("Missing observation");
             day = now.optInt("is_day", 1) == 1;
             double precip = now.optDouble("precipitation", 0.0);
             double rain = now.optDouble("rain", 0.0);
@@ -144,14 +148,20 @@ final class HomeWeather {
             Log.w(TAG, "APIMS failed: " + e.getMessage());
         }
         // A failed try waits for the next round too, rather than asking again every minute.
+        Location.Zone active=Location.chosen(ctx);
+        if(active!=null && (lat!=active.lat || lon!=active.lon))return null;
         SharedPreferences.Editor ed = prefs(ctx).edit().putLong("at", System.currentTimeMillis());
         if (weather.isEmpty() && api.isEmpty()) {
             ed.apply();
             return null;
         }
-        ed.putString("weather", weather).putString("api", api).putInt("api_color", color)
-                .putInt("icon_code", code).putBoolean("icon_day", day).apply();
-        return new Line(weather, api, color, code < 0 ? 0 : icon(code, day));
+        if(!GlassApplication.online())return null;
+        long stamp=System.currentTimeMillis();
+        if(!weather.isEmpty()) ed.putString("weather",weather).putLong("weather_at",stamp)
+                .putInt("icon_code",code).putBoolean("icon_day",day);
+        if(!api.isEmpty()) ed.putString("api",api).putInt("api_color",color).putLong("air_at",stamp);
+        ed.apply();
+        return last(ctx);
     }
 
     static boolean isMalayLanguage(Context ctx) {
@@ -191,6 +201,7 @@ final class HomeWeather {
     }
 
     private static String get(String url) throws Exception {
+        GlassApplication.requireOnline();
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);

@@ -240,17 +240,65 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The Tenang palette this activity was created with; a different one means recreate (see paletteCheck). */
     private String appliedPalette;
     private HomeDeck deck;
+    private AppActions actions;
+    private void createActions(){
+        actions=new AppActions(this,AppLanguage.getLanguage(this),new AppActions.Host(){
+            public List<String> visible(){
+                List<String> ids=new ArrayList<>();
+                for(int i=0;i<=adapter.lastMovable();i++) ids.add(adapter.keyAt(i));
+                return ids;
+            }
+            public String label(String key){return adapter.nameAt(adapter.positionOf(key));}
+            public void changed(String focus){
+                reloadTiles();
+                if(deck!=null) deck.restore(focus);
+                else {
+                    int pos=adapter.positionOf(focus);
+                    grid.post(()->focusTile(Math.max(0,pos)));
+                }
+            }
+        });
+        adapter.shelf=actions.model;
+    }
+
+    private void manageSafely(Runnable task){
+        if(!ChildModeManager.isChildModeEnabled(this)){task.run();return;}
+        ChildModeManager.promptPin(this,DeckStyle.tr(AppLanguage.getLanguage(this),"My apps","Aplikasi saya","Aplikasi saya"),
+            "PIN",new ChildModeManager.PinCallback(){
+                public void onSuccess(){task.run();}
+                public void onCancelled(){}
+            });
+    }
+    void manageApps(boolean hidden){
+        manageSafely(()->{if(hidden) actions.restore();else actions.manage();});
+    }
+    private void appOptions(String key){manageSafely(()->actions.show(key));}
+
     private boolean useDeck;
     private android.app.Dialog welcome;
 
     private boolean settingUp() { return welcome != null && welcome.isShowing(); }
 
+    void setOnline(boolean enabled) {
+        GlassApplication.setOnline(this,enabled);
+        if(enabled){
+            updateWeatherAqi();
+            WeatherAirQuality.syncIfDue(this,this::updateWeatherAqi);
+            PrayerTimes.syncIfDue(this,this::updatePrayerTimes);
+            updateIslamicShelf();
+        } else {
+            handler.removeCallbacks(updateCheck);
+            if(uploadServer!=null){uploadServer.stop(); uploadServer=null;}
+        }
+    }
+
     void showWelcome() {
         if (settingUp()) return;
         android.content.SharedPreferences launch = getSharedPreferences("launch", MODE_PRIVATE);
-        welcome = Welcome.show(this, false, AppLanguage.getLanguage(this),
+        welcome = Welcome.show(this, false, GlassApplication.online(), AppLanguage.getLanguage(this),
                 launch.getBoolean("setup_v8",false) ? Tenang.look(this) : "lautan", reducedMotion,
-                (lang, look, reduce, town) -> {
+                (lang, look, reduce, town, online) -> {
+                    GlassApplication.setOnline(this,online);
                     AppLanguage.setLanguage(this, lang);
                     WeeklyAyah.clearCache(this);
                     HomeWeather.forget(this);
@@ -276,13 +324,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return adapter.iconAt(i) != null ? adapter.iconAt(i) : adapter.bannerAt(i);
             }
             public void open(int i, View source) { adapter.launchAt(i, source); }
-            public void pin(int i) {
-                if (i==0 || adapter.move(i,0)) {
-                    deck.first();
-                    Toast.makeText(MainActivity.this, DeckStyle.tr(AppLanguage.getLanguage(MainActivity.this),
-                            "Pinned", "Disemat", "Disematkan")+" · "+adapter.nameAt(0),Toast.LENGTH_SHORT).show();
-                }
-            }
+            public String key(int i){return adapter.keyAt(i);}
+            public boolean pinned(int i){return actions.model.pins.contains(key(i));}
+            public void pin(int i){appOptions(key(i));}
             public void settings() { showSettingsPopup(); }
             public void tools() { deckTools(); }
         });
@@ -500,6 +544,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
         Config cfg = Config.load(this);
         adapter = new AppAdapter(this, this, COLUMNS, cfg);
+        createActions();
         if (grid != null) {
             grid.setAdapter(adapter);
         }
@@ -993,6 +1038,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     AnimationUtils.loadAnimation(this, enterAnim), enterDelay));
         }
         adapter = new AppAdapter(this, this, COLUMNS, cfg);
+        createActions();
         grid.setAdapter(adapter);
 
         // tvOS layout: push the dock row towards the bottom of the screen, leaving room for
@@ -1749,7 +1795,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final List<Cards.Card> none = Collections.emptyList();
         cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps, Cards.load(Cards.storeFile(this))), none) : none;
         boolean rebuilt = adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none));
-        if (rebuilt && deck != null) deck.bind();
+        if (rebuilt && deck != null) deck.restore(deck.focusedKey());
         if (rebuilt && lautanList != null) lautanList.rebuild(adapter, lautanShortcuts());
         lastFocusedKey = returnKey;
         lastFocused = returnSlot;
@@ -2537,28 +2583,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Holding OK on an app: a glass menu to move it, or to open Android's page for it. */
     @Override
     public boolean onTileHeld(int position, View card) {
-        if (openMenu != null || movingPos >= 0) return true;
-        FrameLayout panel = (FrameLayout) getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
-        LinearLayout rows = panel.findViewById(R.id.rows);
-        final String key = adapter.keyAt(position);
-        if (adapter.canMove(position)) {
-            addInputRow(rows, () -> {
-                // No selection gliding back from the menu: it is simply gone, and the app wiggles.
-                glider.hideNow();
-                gliderOnPill = false;
-                closeMenu(true);
-            }, R.drawable.ic_move, getString(R.string.tile_move), -1, () -> startMove(key));
-        }
-        addInputRow(rows, () -> closeMenu(false), R.drawable.ic_info, getString(R.string.tile_app_info), -1,
-                () -> adapter.openAppInfo(adapter.positionOf(key)));
-        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        int width = Math.max((int) (190 * density), panel.getMeasuredWidth());
-        // Under the app when there is room; over it in the dock, which sits near the bottom.
-        panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
-        card.getLocationInWindow(menuAt);
-        root.getLocationInWindow(menuGliderAt);
-        int below = menuAt[1] - menuGliderAt[1] + card.getHeight() + (int) (18 * density) + panel.getMeasuredHeight();
-        showMenu(panel, rows, card, width, below > root.getHeight() - (int) (24 * density));
+        if(adapter.canMove(position)) appOptions(adapter.keyAt(position));
+        else adapter.openAppInfo(position);
         return true;
     }
 
@@ -2877,7 +2903,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void updateHomeWeather() {
-        if (weatherAirQualityView == null || homeWeatherRunning || !HomeWeather.due(this)) return;
+        if(!GlassApplication.online())return;
+        if ((!isWeatherWidgetEnabled() && deck!=null) || weatherAirQualityView == null || homeWeatherRunning || !HomeWeather.due(this)) return;
         homeWeatherRunning = true;
         Location.Zone zone = Location.chosen(this);
         final double lat = (zone != null) ? zone.lat : 3.1412;
@@ -2886,7 +2913,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             HomeWeather.Line line = HomeWeather.refresh(getApplicationContext(), lat, lon);
             handler.post(() -> {
                 homeWeatherRunning = false;
-                if (line != null && !isDestroyed()) showHomeWeather(line);
+                if (!isDestroyed()) showHomeWeather(line!=null?line:HomeWeather.last(this));
             });
         }, "home-weather").start();
     }
@@ -3245,6 +3272,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     void updateAyah() {
+        if(!GlassApplication.online())return;
         if (ayahBlock == null || ayahRunning || !WeeklyAyah.shown(this) || WeeklyAyah.stored(this) != null) return;
         if (MinbarManager.getDisplayMode(this) == MinbarManager.MODE_MINBAR) return;
         ayahRunning = true;
@@ -5125,6 +5153,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     void showWallpaperUploadQrDialog() {
+        if(!GlassApplication.available(this))return;
         if (uploadServer != null) {
             uploadServer.stop();
             uploadServer = null;
@@ -5141,7 +5170,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
 
         int port = uploadServer.getPort();
-        String uploadUrl = "http://" + localIp + ":" + port;
+        String uploadUrl = "http://" + localIp + ":" + port + uploadServer.session.path;
         Bitmap qrBmp = QrBitmapUtil.createQrBitmap(uploadUrl, Math.round(260 * density));
 
         LinearLayout rootLayout = new LinearLayout(this);

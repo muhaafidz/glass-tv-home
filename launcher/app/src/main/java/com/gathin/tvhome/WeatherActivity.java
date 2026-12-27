@@ -247,6 +247,23 @@ public class WeatherActivity extends Activity {
     private void populateUi() {
         WeatherAirQuality.FullWeather w = WeatherAirQuality.getFullWeather(this);
 
+        boolean available=w!=null;
+        boolean air=WeatherAirQuality.airFresh(this);
+        for(View view:new View[]{weatherBgView,rtlWeatherIcon,weatherMainSub,feelsLikeVal,humidityValText,
+                hourlyGraphView,dailyContainer,windCompassView,sunArcView,sunsetText,uvValText,uvDescText,
+                pressureGaugeView,radarMapView,weatherSubtitle,feelsLikeLabel,humidityLabel,aqiLabel,aqiValue})
+            if(view!=null)view.setVisibility(available?View.VISIBLE:View.INVISIBLE);
+        if(!available){
+            weatherMainTemp.setText("—");
+            weatherLocation.setText(AppLocationManager.getLocationName(this));
+            if(weatherMainCondition!=null)weatherMainCondition.setText(DeckStyle.tr(AppLanguage.getLanguage(this),
+                    "Weather unavailable","Cuaca tidak tersedia","Cuaca tidak tersedia"));
+            if(weatherFooter!=null)weatherFooter.setText(WeatherAirQuality.getFormatted(this));
+            if(aqiStatus!=null)aqiStatus.setText("");
+            if(aqiStation!=null)aqiStation.setText("");
+            if(aqiBar!=null)aqiBar.setVisibility(View.INVISIBLE);
+            return;
+        }
         // 1. Determine Condition and update animated background
         WeatherBackgroundView.ConditionType conditionType = determineCondition(w);
         if (weatherBgView != null) {
@@ -286,7 +303,7 @@ public class WeatherActivity extends Activity {
         }
 
         if (weatherMainSub != null) {
-            weatherMainSub.setText(String.format(Locale.ROOT, "Max: %d°C  ·  Min: %d°C", w.highTemp, w.lowTemp));
+            weatherMainSub.setText(w.highTemp==-999 || w.lowTemp==-999?"—":String.format(Locale.ROOT, "Max: %d°C  ·  Min: %d°C", w.highTemp, w.lowTemp));
         }
 
         // 3. Core 3 Metrics Row (SENSAÇÃO / UMIDADE / PRESSÃO or IPU)
@@ -294,7 +311,7 @@ public class WeatherActivity extends Activity {
             feelsLikeLabel.setText(isMalay ? "SUHU RASA" : (isPortuguese ? "SENSAÇÃO" : "FEELS LIKE"));
         }
         if (feelsLikeVal != null) {
-            feelsLikeVal.setText(w.apparentTemp + "°C");
+            feelsLikeVal.setText(w.apparentTemp==-999?"—":w.apparentTemp + "°C");
             feelsLikeVal.setTextColor(getConditionTempColor(conditionType, w.apparentTemp));
         }
 
@@ -302,7 +319,7 @@ public class WeatherActivity extends Activity {
             humidityLabel.setText(isMalay ? "KELEMBAPAN" : (isPortuguese ? "UMIDADE" : "HUMIDITY"));
         }
         if (humidityValText != null) {
-            humidityValText.setText(w.humidity + "%");
+            humidityValText.setText(w.humidity<0?"—":w.humidity + "%");
             humidityValText.setTextColor(Design.ACCENT); // Water Cyan
         }
 
@@ -311,10 +328,10 @@ public class WeatherActivity extends Activity {
         }
         if (aqiValue != null) {
             if (isMalay) {
-                aqiValue.setText(w.aqi + " " + w.aqiStatus);
+                aqiValue.setText(!air?"—":w.aqi + " " + w.aqiStatus);
                 aqiValue.setTextColor(w.aqiColor); // Official JAS APIMS status color
             } else {
-                aqiValue.setText((w.pressure > 0 ? w.pressure : 1010) + "hPa");
+                aqiValue.setText(w.pressure>0?w.pressure+" hPa":"—");
                 aqiValue.setTextColor(tempColor);
             }
         }
@@ -372,33 +389,37 @@ public class WeatherActivity extends Activity {
 
         // 5. Populate Modular Metric Tiles
         if (windCompassView != null) {
-            windCompassView.setWind(w.windSpeed, w.windSpeed + 10, 180f);
+            if(w.windSpeed<0 || w.direction<0 || w.gusts<0) windCompassView.setVisibility(View.INVISIBLE);
+            else windCompassView.setWind(w.windSpeed,w.gusts,w.direction);
         }
 
         if (sunArcView != null) {
-            sunArcView.setTimes(w.sunrise, w.sunset);
+            if("—".equals(w.sunrise) || "—".equals(w.sunset))sunArcView.setVisibility(View.INVISIBLE);
+            else sunArcView.setTimes(w.sunrise,w.sunset);
         }
         if (sunsetText != null) {
             sunsetText.setText(w.sunset != null ? w.sunset : "6:57 PM");
         }
 
         if (uvValText != null) {
-            uvValText.setText(String.valueOf(w.uvIndex));
+            uvValText.setText(w.uvIndex<0?"—":String.valueOf(w.uvIndex));
         }
         if (uvDescText != null) {
-            if (w.uvIndex <= 2) uvDescText.setText("Low");
+            if(w.uvIndex<0)uvDescText.setText("");
+            else if (w.uvIndex <= 2) uvDescText.setText("Low");
             else if (w.uvIndex <= 5) uvDescText.setText("Moderate");
             else if (w.uvIndex <= 7) uvDescText.setText("High");
             else uvDescText.setText("Very High");
         }
 
-        if (aqiStatus != null) aqiStatus.setText(w.aqiStatus);
-        if (aqiBar != null) aqiBar.setAqi(w.aqi);
+        if (aqiStatus != null) aqiStatus.setText(air?w.aqiStatus:"—");
+        if (aqiBar != null) { aqiBar.setVisibility(air?View.VISIBLE:View.INVISIBLE); if(air)aqiBar.setAqi(w.aqi); }
         if (aqiStation != null) {
-            if (w.stationPlace != null && !w.stationPlace.isEmpty()) {
+            if(!air) aqiStation.setText("");
+            else if (w.stationPlace != null && !w.stationPlace.isEmpty()) {
                 aqiStation.setText(w.stationPlace);
             } else {
-                aqiStation.setText("SK Putrajaya Presint 18");
+                aqiStation.setText("—");
             }
         }
 
@@ -409,17 +430,19 @@ public class WeatherActivity extends Activity {
 
         // Humidity & Pressure
         if (humidityValText != null) {
-            humidityValText.setText(w.humidity + "%");
+            humidityValText.setText(w.humidity<0?"—":w.humidity + "%");
         }
         if (pressureGaugeView != null) {
-            pressureGaugeView.setPressure(1014);
+            if(w.pressure>0)pressureGaugeView.setPressure(w.pressure);else pressureGaugeView.setVisibility(View.INVISIBLE);
         }
 
         // 6. Footer
         if (weatherFooter != null) {
-            weatherFooter.setText(String.format(Locale.ROOT,
-                    "Updated %s  •  Jabatan Alam Sekitar (APIMS)  •  Open-Meteo Atmospheric Model",
-                    w.updatedTime));
+            String language=AppLanguage.getLanguage(this);
+            weatherFooter.setText((WeatherAirQuality.stale(this)?
+                    DeckStyle.tr(language,"Cached · ","Simpanan · ","Tersimpan · "):
+                    DeckStyle.tr(language,"Updated · ","Dikemas kini · ","Diperbarui · "))+w.updatedTime+
+                    (air && w.isJasSource?"   •   APIMS":"")+"   •   Open-Meteo");
         }
     }
 
@@ -502,7 +525,7 @@ public class WeatherActivity extends Activity {
         if (item == null) return;
 
         int temp = (dayIndex == 0) ? w.temp : item.maxTemp;
-        int apparent = (dayIndex == 0) ? w.apparentTemp : (item.maxTemp + 3);
+        int apparent = (dayIndex == 0) ? w.apparentTemp : -999;
         int high = (dayIndex == 0) ? w.highTemp : item.maxTemp;
         int low = (dayIndex == 0) ? w.lowTemp : item.minTemp;
 
@@ -539,11 +562,11 @@ public class WeatherActivity extends Activity {
         }
 
         if (weatherMainSub != null) {
-            weatherMainSub.setText(String.format(Locale.ROOT, "Max: %d°C  ·  Min: %d°C", high, low));
+            weatherMainSub.setText(w.highTemp==-999 || w.lowTemp==-999?"—":String.format(Locale.ROOT, "Max: %d°C  ·  Min: %d°C", high, low));
         }
 
         if (feelsLikeVal != null) {
-            feelsLikeVal.setText(apparent + "°C");
+            feelsLikeVal.setText(apparent==-999?"—":apparent + "°C");
             feelsLikeVal.setTextColor(getConditionTempColor(cType, apparent));
         }
 
@@ -557,7 +580,7 @@ public class WeatherActivity extends Activity {
 
         if (humidityValText != null) {
             if (dayIndex == 0) {
-                humidityValText.setText(w.humidity + "%");
+                humidityValText.setText(w.humidity<0?"—":w.humidity + "%");
             } else {
                 humidityValText.setText(item.rainChance + "%");
             }

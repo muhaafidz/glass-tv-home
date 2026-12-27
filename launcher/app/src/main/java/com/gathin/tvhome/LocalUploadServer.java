@@ -31,24 +31,30 @@ public class LocalUploadServer {
 
     private static ServerSocket serverSocket;
     private static Thread serverThread;
-    private static boolean isRunning = false;
+    private static volatile boolean isRunning = false;
+    private static volatile UploadSession active;
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
-    public static synchronized void start(int port, File saveDir, OnFileUploadedListener listener) {
+    public static synchronized void start(int port, File saveDir, UploadSession session, OnFileUploadedListener listener) {
         stop();
+        if(!GlassApplication.online())return;
+        active=session;
         if (!saveDir.exists()) saveDir.mkdirs();
 
         isRunning = true;
         serverThread = new Thread(() -> {
             try {
-                serverSocket = new ServerSocket(port);
-                while (isRunning && !serverSocket.isClosed()) {
+                synchronized(LocalUploadServer.class){
+                    if(active!=session)return;
+                    serverSocket = new ServerSocket(port);
+                }
+                while (active==session && isRunning && !serverSocket.isClosed()) {
                     Socket client = serverSocket.accept();
-                    new Thread(() -> handleClient(client, saveDir, listener)).start();
+                    new Thread(() -> handleClient(client, saveDir, session, listener)).start();
                 }
             } catch (Exception ignored) {
             } finally {
-                isRunning = false;
+                if(active==session)isRunning=false;
             }
         });
         serverThread.setName("GlassTV-UploadServer");
@@ -56,6 +62,7 @@ public class LocalUploadServer {
     }
 
     public static synchronized void stop() {
+        active=null;
         isRunning = false;
         if (serverSocket != null) {
             try {
@@ -88,7 +95,7 @@ public class LocalUploadServer {
         return "192.168.1.100";
     }
 
-    private static void handleClient(Socket socket, File saveDir, OnFileUploadedListener listener) {
+    private static void handleClient(Socket socket, File saveDir, UploadSession session, OnFileUploadedListener listener) {
         try (InputStream in = socket.getInputStream();
              OutputStream out = socket.getOutputStream()) {
 
@@ -101,8 +108,10 @@ public class LocalUploadServer {
             // Use a byte buffer to parse headers safely
             StringBuilder headerBuf = new StringBuilder();
             int b;
-            int crlfCount = 0;
+            socket.setSoTimeout(15000);
+            int headerBytes=0;
             while ((b = in.read()) != -1) {
+                if(++headerBytes>16384)return;
                 headerBuf.append((char) b);
                 if (b == '\n') {
                     String h = headerBuf.toString().trim();
@@ -115,7 +124,7 @@ public class LocalUploadServer {
                     } else if (h.toLowerCase().startsWith("content-type:")) {
                         contentType = h.substring(13).trim();
                     }
-                    if (headerBuf.toString().endsWith("\r\n\r\n") || headerBuf.toString().endsWith("\n\n")) {
+                    if (h.isEmpty()) {
                         break;
                     }
                     headerBuf.setLength(0);
@@ -127,7 +136,9 @@ public class LocalUploadServer {
                 return;
             }
 
-            if (requestLine.startsWith("GET")) {
+            if(active!=session || !GlassApplication.online())return;
+            requestLine=session.route(requestLine);
+            if (requestLine.startsWith("GET / ")) {
                 // Serve Mobile Upload Web Page
                 String html = getUploadPageHtml();
                 byte[] htmlBytes = html.getBytes(StandardCharsets.UTF_8);
@@ -139,20 +150,12 @@ public class LocalUploadServer {
                 out.write(htmlBytes);
                 out.flush();
 
-            } else if (requestLine.startsWith("POST")) {
+            } else if (requestLine.startsWith("POST /upload ")) {
                 // Read uploaded file body
                 String fileName = "avatar_" + System.currentTimeMillis() + ".gif";
                 File targetFile = new File(saveDir, fileName);
 
-                try (FileOutputStream fos = new FileOutputStream(targetFile)) {
-                    byte[] buf = new byte[8192];
-                    long totalRead = 0;
-                    int r;
-                    while (totalRead < contentLength && (r = in.read(buf, 0, (int) Math.min(buf.length, contentLength - totalRead))) != -1) {
-                        fos.write(buf, 0, r);
-                        totalRead += r;
-                    }
-                }
+                UploadSession.receive(in,targetFile,contentLength,12L*1024*1024);
 
                 String successJson = "{\"status\":\"ok\",\"file\":\"" + targetFile.getName() + "\"}";
                 byte[] respBytes = successJson.getBytes(StandardCharsets.UTF_8);
@@ -165,7 +168,7 @@ public class LocalUploadServer {
                 out.flush();
 
                 if (listener != null && targetFile.length() > 0) {
-                    MAIN_HANDLER.post(() -> listener.onFileUploaded(targetFile));
+                    MAIN_HANDLER.post(() -> {if(active==session) listener.onFileUploaded(targetFile);});
                 }
             }
 
@@ -226,7 +229,7 @@ public class LocalUploadServer {
                 + "      const st = document.getElementById('status');\n"
                 + "      st.innerText = '⏳ Sedang memuat naik ke TV...';\n"
                 + "      st.style.color = '#38BDF8';\n"
-                + "      fetch('/upload', {\n"
+                + "      fetch('upload', {\n"
                 + "        method: 'POST',\n"
                 + "        body: f\n"
                 + "      }).then(r => r.json()).then(d => {\n"

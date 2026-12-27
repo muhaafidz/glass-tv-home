@@ -49,6 +49,7 @@ public class GifSearchDialog {
     }
 
     public static void show(Context context, String profileId, OnGifSelectedListener listener) {
+        if(!GlassApplication.available(context)) return;
         float density = context.getResources().getDisplayMetrics().density;
         AlertDialog.Builder builder = new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
 
@@ -264,6 +265,7 @@ public class GifSearchDialog {
             String encoded = URLEncoder.encode(query, "UTF-8");
             String urlStr = "https://api.giphy.com/v1/gifs/search?api_key=" + GIPHY_KEY + "&q=" + encoded + "&limit=14";
             URL url = new URL(urlStr);
+            GlassApplication.requireOnline();
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(8000);
@@ -372,6 +374,7 @@ public class GifSearchDialog {
             File target = new File(avatarsDir, "avatar_" + profileId + ".gif");
 
             URL u = new URL(gifUrl);
+            GlassApplication.requireOnline();
             HttpURLConnection conn = (HttpURLConnection) u.openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);

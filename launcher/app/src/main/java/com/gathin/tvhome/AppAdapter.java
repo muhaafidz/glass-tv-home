@@ -132,6 +132,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     private boolean reducedMotion;
     private final List<Entry> items = new ArrayList<>();
     /** The order someone arranged the tiles in, by key (see {@link #keyAt}); empty until they do. */
+    ShelfOrder shelf;
     private final List<String> arranged = new ArrayList<>();
     private static final String ORDER_PREFS = "tiles", ORDER_KEY = "order";
     /** Rebind payload: only whether the tile's name shows, which depends on being in the dock. */
@@ -219,6 +220,11 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         parts.add(String.valueOf(ChildModeManager.isChildModeEnabled(ctx)));
         parts.add(new java.util.TreeSet<>(ChildModeManager.getHiddenApps(ctx)).toString());
         parts.add(arranged.toString());
+        if(shelf!=null) {
+            parts.add(shelf.pins.toString());
+            parts.add(shelf.order.toString());
+            parts.add(shelf.hidden.toString());
+        }
         parts.add(String.valueOf(dockSize));
         if (parts.equals(builtFrom) && !items.isEmpty()) return false;
         Map<String, Cards.Card> cardByPkg = new HashMap<>();
@@ -274,6 +280,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             if (ca != cb) return ca ? -1 : 1;
             return a.label.compareToIgnoreCase(b.label);
         });
+        if(shelf!=null) shelf.apply(fresh,e->e.component.flattenToShortString());
         // Optional "Default home" tile (config.xml), only when this TV actually has a home-screen picker.
         if (showHomeSettings
                 && pm.resolveActivity(new Intent(Settings.ACTION_HOME_SETTINGS), 0) != null) {
@@ -329,6 +336,9 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         h.reducedMotion = this.reducedMotion;
         Entry e = items.get(position);
         h.name.setText(e.name);
+        boolean pinned=shelf!=null && shelf.pins.contains(keyAt(position));
+        h.card.findViewById(R.id.favouriteMark).setVisibility(pinned?View.VISIBLE:View.GONE);
+        h.card.setContentDescription((pinned?"★ ":"")+e.name);
         h.name.setVisibility(position < dockSize ? View.INVISIBLE : View.VISIBLE);   // the dock has no labels
         boolean focused = h.card.isFocused();   // a rebind after reload() can hit the focused tile
         h.name.setAlpha(focused ? 1f : 0f);

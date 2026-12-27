@@ -16,7 +16,7 @@ import android.widget.TextView;
 
 /** One reversible setup flow. Nothing is written until the final confirmation. */
 final class Welcome extends LinearLayout {
-    interface Apply { void save(String lang, String look, boolean reduce, boolean location); }
+    interface Apply { void save(String lang, String look, boolean reduce, boolean location, boolean online); }
     private final boolean offline;
     private final Apply apply;
     private final float unit;
@@ -25,15 +25,16 @@ final class Welcome extends LinearLayout {
     private final FrameLayout poster;
     private final Runnable cancel;
     private String language, look;
-    private boolean reduce;
+    private boolean reduce, online;
     private int step;
 
-    static Dialog show(Activity owner, boolean offline, String lang, String look, boolean reduced, Apply save, Runnable skip) {
+    static Dialog show(Activity owner, boolean offline, boolean connected, String lang, String look, boolean reduced, Apply save, Runnable skip) {
         Dialog dialog=new Dialog(owner,android.R.style.Theme_Material_NoActionBar_Fullscreen);
-        Welcome page=new Welcome(owner,offline,lang,look,reduced,(l,t,r,z)->{
+        Welcome page=new Welcome(owner,offline,lang,look,reduced,(l,t,r,z,o)->{
             dialog.dismiss();
-            save.save(l,t,r,z);
+            save.save(l,t,r,z,o);
         },()->{dialog.dismiss();skip.run();});
+        page.online=connected;
         dialog.setContentView(page);
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnKeyListener((d,key,event)->{
@@ -195,17 +196,21 @@ final class Welcome extends LinearLayout {
             }
         } else {
             header(tr("Ready to go","Sedia untuk mula","Siap digunakan"),
-                    offline?tr("Offline. Hold OK on an app to pin it. Change your default Home later in settings.",
-                            "Luar talian. Tahan OK untuk semat aplikasi. Pilih pelancar utama dalam tetapan.",
-                            "Luring. Tahan OK untuk pin aplikasi. Pilih peluncur utama di pengaturan."):
-                    tr("Choose a town for local weather and prayers. Online services use regional data. Home assignment is optional.",
-                            "Pilih bandar untuk cuaca dan solat. Servis dalam talian menggunakan data wilayah. Pelancar utama adalah pilihan.",
-                            "Pilih kota untuk cuaca dan salat. Layanan daring memakai data wilayah. Peluncur utama opsional."));
+                    offline?tr("Offline. Hold OK for app options. Change your default Home later in settings.",
+                            "Luar talian. Tahan OK untuk pilihan. Pilih pelancar utama dalam tetapan.",
+                            "Luring. Tahan OK untuk opsi. Pilih peluncur utama di pengaturan."):
+                    tr("Stay offline or allow weather, prayer times, readings and updates. Services use your town or the default region.",
+                            "Kekal luar talian atau benarkan cuaca, solat, bacaan dan kemas kini menggunakan lokasi pilihan atau lalai.",
+                            "Tetap luring atau izinkan cuaca, salat, bacaan dan pembaruan memakai lokasi pilihan atau bawaan."));
             TextView motion=choice(motionText(),()->{});
             motion.setOnClickListener(v->{reduce=!reduce;motion.setText(motionText());});
-            if(!offline) choice(tr("Choose town & finish","Pilih bandar dan selesai","Pilih kota dan selesai"),
-                    ()->apply.save(language,look,reduce,true));
-            focus=choice(tr("Start Glass TV","Mulakan Glass TV","Mulai Glass TV"),()->apply.save(language,look,reduce,false));
+            if(!offline) {
+                choice(tr("Online services","Servis dalam talian","Layanan daring")+"   ·   "+
+                        (online?tr("On","Aktif","Aktif"):tr("Off","Mati","Mati")),()->{online=!online;render(2);});
+            }
+            if(!offline && online) choice(tr("Choose town & finish","Pilih bandar dan selesai","Pilih kota dan selesai"),
+                    ()->apply.save(language,look,reduce,true,online));
+            focus=choice(tr("Start Glass TV","Mulakan Glass TV","Mulai Glass TV"),()->apply.save(language,look,reduce,false,online));
         }
         if(focus!=null) {
             focus.requestFocus();

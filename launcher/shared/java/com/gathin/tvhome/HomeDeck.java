@@ -24,6 +24,9 @@ final class HomeDeck extends FrameLayout {
         Drawable art(int index);
         void open(int index, View source);
         void pin(int index);
+        default String key(int index){return Integer.toString(index);}
+        default boolean pinned(int index){return false;}
+        default boolean studio(){return false;}
         void settings();
         void tools();
     }
@@ -41,6 +44,18 @@ final class HomeDeck extends FrameLayout {
     private int selected, homeSlot;
     private boolean library;
     private boolean empty=true;
+    private boolean binding;
+    private final String[] keys=new String[6];
+    String focusedKey(){return keys[selected%6];}
+    void restore(String key){
+        if(key!=null) for(int i=0;i<host.count();i++) if(key.equals(host.key(i))){
+            selected=i;
+            if(i>=4 && !library){library=true;homeSlot=4;}
+            break;
+        }
+        bind();
+        if(!status.hasFocus()) focusCurrent();
+    }
 
     HomeDeck(Context ctx, DeckStyle style, String lang, boolean motion, Host host) {
         super(ctx);
@@ -128,7 +143,7 @@ final class HomeDeck extends FrameLayout {
                 return true;
             });
             cell.setOnFocusChangeListener((v,f)->{
-                if (f) {
+                if (f && !binding) {
                     selected=pageStart()+slot;
                     updateCounter();
                 }
@@ -169,7 +184,7 @@ final class HomeDeck extends FrameLayout {
         boolean full=android.text.format.DateFormat.is24HourFormat(getContext());
         clock.setText(new SimpleDateFormat(full?"HH:mm":"h:mm",locale).format(now));
         date.setText(new SimpleDateFormat(full?"EEE, d MMMM":"a   ·   EEE, d MMMM",locale).format(now));
-        String more=tr("Quick menu","Menu pantas","Menu cepat");
+        String more=host.studio()?tr("Settings","Tetapan","Pengaturan"):tr("Quick menu","Menu pantas","Menu cepat");
         status.setText((weather.isEmpty()?"":weather+"    /    ")+more+"   ›   ");
         if (!status.hasFocus() && style.sea) status.setBackground(DeckStyle.box(0xd9041544,px(20),0,0));
         info.setText(next);
@@ -182,6 +197,7 @@ final class HomeDeck extends FrameLayout {
     }
 
     void bind() {
+        binding=true;
         if (empty && host.count()>0) selected=0;
         empty=host.count()==0;
         if (library && empty) library=false;
@@ -189,11 +205,13 @@ final class HomeDeck extends FrameLayout {
         brand.setText(library?tr("All apps","Semua aplikasi","Semua aplikasi"):"glass tv");
         for(int i=0;i<cells.length;i++){
             int app=appIndex(i);
-            boolean show=app>=0 || (!library && i>=4);
+            keys[i]=app<0?null:host.key(app);
+            boolean show=app>=0 || (!library && (i==5 || (i==4 && !empty)));
             cells[i].setVisibility(show?VISIBLE:INVISIBLE);
-            if (!show) continue;
+            if (!show) { icons[i].setImageDrawable(null); continue; }
             String text=app>=0?host.label(app):i==4?tr("All apps","Semua aplikasi","Semua aplikasi"):
                     tr("Settings","Tetapan","Pengaturan");
+            if(app>=0 && host.pinned(app)) text="★ "+text;
             names[i].setText(style.sea?text.toUpperCase(Locale.forLanguageTag(lang)):text);
             cells[i].setContentDescription(text);
             Drawable icon=app>=0?host.art(app):getContext().getDrawable(i==4?R.drawable.glass_library:R.drawable.glass_controls);
@@ -201,7 +219,15 @@ final class HomeDeck extends FrameLayout {
             icons[i].setImageDrawable(icon);
             paint(i,cells[i].hasFocus());
         }
+        binding=false;
         updateCounter();
+    }
+
+    void updateIcon(String id,Drawable drawable) {
+        for(int i=0;i<keys.length;i++) if(id.equals(keys[i])) {
+            Drawable.ConstantState state=drawable.getConstantState();
+            icons[i].setImageDrawable(state==null?drawable:state.newDrawable(getResources()));
+        }
     }
 
     private void paint(int slot,boolean focused) {
@@ -224,9 +250,15 @@ final class HomeDeck extends FrameLayout {
     }
 
     private void updateCounter() {
-        String hint=library?tr("Hold OK to pin","Tahan OK untuk semat","Tahan OK untuk pin"):
-                tr("Menu for shortcuts","Menu untuk pintasan","Menu untuk pintasan");
-        counter.setText(String.format(Locale.ROOT,"%02d  /  %02d     ·     %s",selected+1,library?host.count():6,hint));
+        if(empty) {
+            counter.setText(tr("No apps visible · Open Settings","Tiada aplikasi · Buka Tetapan","Aplikasi kosong · Buka Pengaturan"));
+            return;
+        }
+        int count=library?host.count():Math.min(4,host.count())+2;
+        int at=library || selected<4?selected:count-6+selected;
+        String hint=library && host.count()>6 ? (style.dock?"←   →":"↑   ↓") :
+                tr("Hold OK for options","Tahan OK untuk pilihan","Tahan OK untuk opsi");
+        counter.setText(String.format(Locale.ROOT,"%02d  /  %02d     ·     %s",at+1,count,hint));
     }
 
     private void activate(int slot) {
@@ -248,6 +280,10 @@ final class HomeDeck extends FrameLayout {
         if (dx==0 && dy==0) return false;
         if (event.getAction()!=KeyEvent.ACTION_DOWN) return true;
         int cols=style.sea?1:style.dock?6:style.forest?2:3;
+        if(empty) {
+            if(dy<0)status.requestFocus();
+            return true;
+        }
         if (style.sea && dx!=0) {
             if (event.getRepeatCount()==0) host.tools();
             return true;

@@ -103,6 +103,6 @@ public class WindCompassView extends View {
         // Bottom Gusts text
         labelPaint.setTextSize(8f * density);
         labelPaint.setColor(0xCCFFFFFF);
-        canvas.drawText("Gusts: " + gusts + " km/h S", cx, h - (2f * density), labelPaint);
+        canvas.drawText("Gusts: " + gusts + " km/h", cx, h - (2f * density), labelPaint);
     }
 }

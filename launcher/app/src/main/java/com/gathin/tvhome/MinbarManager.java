@@ -140,6 +140,7 @@ public final class MinbarManager {
     }
 
     public static void refresh(Context ctx, Runnable onUpdated) {
+        if(!GlassApplication.online()) return;
         new Thread(() -> {
             try {
                 Context app = ctx.getApplicationContext();
@@ -168,6 +169,7 @@ public final class MinbarManager {
     private static void fetchMinbarGoSolat(Context ctx) {
         try {
             URL url = new URL("https://minbar.gosolat.com/ms/khutbah/");
+            GlassApplication.requireOnline();
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);
@@ -231,6 +233,7 @@ public final class MinbarManager {
     private static void fetchIndonesiaKhutbah(Context ctx) {
         try {
             URL url = new URL("https://islam.nu.or.id/khutbah");
+            GlassApplication.requireOnline();
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);

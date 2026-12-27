@@ -44,7 +44,20 @@ final class WeatherAirQuality {
     private static final String KEY_AQI_STATION_PLACE = "aqi_place";
     private static final String KEY_AQI_DATETIME = "aqi_datetime";
     private static final String KEY_AQI_IS_JAS = "aqi_is_jas";
-    private static final String KEY_LAST_UPDATE = "last_update";
+    private static final String KEY_LAST_UPDATE = "valid_weather_at", AIR_AT="valid_air_at";
+    private static final java.util.concurrent.atomic.AtomicBoolean busy=new java.util.concurrent.atomic.AtomicBoolean();
+    static boolean fresh(SharedPreferences p,String key){
+        return ReadingPolicy.fresh(p.getLong(key,0),System.currentTimeMillis(),REFRESH_INTERVAL_MS);
+    }
+    static void clear(Context ctx){
+        ctx.getSharedPreferences(PREFS_NAME,0).edit().clear().apply();
+    }
+    static boolean stale(Context ctx){
+        return !fresh(ctx.getSharedPreferences(PREFS_NAME,0),KEY_LAST_UPDATE);
+    }
+    static boolean airFresh(Context ctx){
+        return fresh(ctx.getSharedPreferences(PREFS_NAME,0),AIR_AT);
+    }
     private static final long REFRESH_INTERVAL_MS = 30L * 60 * 1000; // 30 minutes
 
     // Severe weather warning alert keys
@@ -130,7 +143,7 @@ final class WeatherAirQuality {
         final int highTemp;
         final int lowTemp;
         final int humidity;
-        final int windSpeed;
+        final int windSpeed, gusts, direction;
         final int uvIndex;
         final int rainChanceToday;
         final String sunrise;
@@ -148,7 +161,7 @@ final class WeatherAirQuality {
 
         FullWeather(String location, String stationId, String stationPlace, boolean isJasSource,
                     int temp, int apparentTemp, String condition, String icon,
-                    int highTemp, int lowTemp, int humidity, int windSpeed, int uvIndex,
+                    int highTemp, int lowTemp, int humidity, int windSpeed, int gusts, int direction, int uvIndex,
                     int rainChanceToday, String sunrise, String sunset, int aqi,
                     String aqiStatus, int aqiColor, String aqiParam, double pm25, double pm10,
                     int pressure, String updatedTime, List<HourlyItem> hourly, List<DailyItem> daily) {
@@ -163,7 +176,7 @@ final class WeatherAirQuality {
             this.highTemp = highTemp;
             this.lowTemp = lowTemp;
             this.humidity = humidity;
-            this.windSpeed = windSpeed;
+            this.windSpeed = windSpeed; this.gusts=gusts; this.direction=direction;
             this.uvIndex = uvIndex;
             this.rainChanceToday = rainChanceToday;
             this.sunrise = sunrise;
@@ -191,20 +204,26 @@ final class WeatherAirQuality {
 
     /** Fetches weather and air quality in background if due (30-min cache). */
     static void syncIfDue(Context context, Runnable onUpdated) {
-        boolean force = (context != null && !context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).contains(KEY_ALERT_TIMESTAMP));
+        boolean force = false;
         syncInternal(context, onUpdated, force);
     }
 
     private static void syncInternal(Context context, Runnable onUpdated, boolean force) {
+        if(!GlassApplication.online())return;
+        if(!busy.compareAndSet(false,true)){
+            if(force)new Handler(Looper.getMainLooper()).postDelayed(()->syncInternal(context,onUpdated,true),2000);
+            return;
+        }
         new Thread(() -> {
             try {
                 SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                long last = prefs.getLong(KEY_LAST_UPDATE, 0);
+                long last = prefs.getLong("last_attempt",0);
                 long now = System.currentTimeMillis();
-                if (!force && now - last < REFRESH_INTERVAL_MS && prefs.contains(KEY_WEATHER_JSON)) {
+                if (!force && (ReadingPolicy.fresh(last,now,60000) || (fresh(prefs,KEY_LAST_UPDATE) && fresh(prefs,AIR_AT)))) {
                     return; // Cache is still fresh
                 }
 
+                prefs.edit().putLong("last_attempt",now).apply();
                 double lat = AppLocationManager.getLatitude(context);
                 double lon = AppLocationManager.getLongitude(context);
                 String stationId = AppLocationManager.getStationId(context);
@@ -212,15 +231,17 @@ final class WeatherAirQuality {
 
                 // 1. Fetch Complete Weather Forecast (Open-Meteo)
                 String weatherUrl = String.format(Locale.ROOT,
-                        "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,weather_code,wind_speed_10m,surface_pressure&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&timezone=Asia%%2FKuala_Lumpur&forecast_days=7",
+                        "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&timezone=Asia%%2FKuala_Lumpur&forecast_days=7",
                         lat, lon);
                 JSONObject wJson = fetchJson(weatherUrl);
 
-                int temp = 29;
-                int code = 2; // Partly cloudy
+                JSONObject current=wJson==null?null:wJson.optJSONObject("current");
+                if(current==null || !ReadingPolicy.weather(current.optDouble("temperature_2m"),current.optInt("weather_code",-1))) wJson=null;
+                int temp = 0;
+                int code = -1; // Partly cloudy
                 if (wJson != null && wJson.has("current")) {
                     JSONObject curr = wJson.getJSONObject("current");
-                    temp = (int) Math.round(curr.optDouble("temperature_2m", 29.0));
+                    temp = (int) Math.round(curr.getDouble("temperature_2m"));
                     code = curr.optInt("weather_code", 2);
                     boolean day = curr.optInt("is_day", 1) == 1;
                     double precip = curr.optDouble("precipitation", 0.0);
@@ -241,7 +262,7 @@ final class WeatherAirQuality {
                 || Locale.getDefault().getLanguage().startsWith("ms")
                 || Locale.getDefault().getLanguage().startsWith("in")
                 || Locale.getDefault().getLanguage().startsWith("id");
-                int aqi = 50;
+                int aqi = -1;
                 String aqiStatus = "Moderate";
                 String aqiParam = "PM2.5";
                 String aqiPlace = defaultPlace;
@@ -252,12 +273,12 @@ final class WeatherAirQuality {
                     JSONArray arr = jasJson.optJSONArray("data");
                     if (arr != null && arr.length() > 0) {
                         JSONObject st = arr.getJSONObject(0);
-                        aqi = st.optInt("API", 50);
+                        aqi = st.optInt("API", -1);
                         aqiStatus = st.optString("CLASS", getAqiStatus(aqi, isMalay));
                         aqiParam = st.optString("PARAM_SELECTED", "PM2.5");
                         aqiPlace = st.optString("PLACE", defaultPlace);
                         aqiDateTime = st.optString("DATETIME", "");
-                        isJas = true;
+                        isJas = aqi>=0;
                         Log.i(TAG, "APIMS sync successful: IPU=" + aqi + " (" + aqiStatus + ")");
                     }
                 }
@@ -270,13 +291,9 @@ final class WeatherAirQuality {
                             "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f&longitude=%.4f&current=pm2_5,pm10,us_aqi",
                             lat, lon);
                     fallbackAqiJson = fetchJson(aqiUrl);
-                    if (fallbackAqiJson != null && fallbackAqiJson.has("current")) {
+                    if (fallbackAqiJson != null && fallbackAqiJson.optJSONObject("current")!=null) {
                         JSONObject curr = fallbackAqiJson.getJSONObject("current");
-                        aqi = curr.optInt("us_aqi", 50);
-                        double pm25 = curr.optDouble("pm2_5", 15.0);
-                        if (aqi <= 0 && pm25 > 0) {
-                            aqi = (int) Math.round(pm25 * 2.1);
-                        }
+                        aqi = curr.optInt("us_aqi",-1);
                         aqiStatus = getAqiStatus(aqi, isMalay);
                     }
                 }
@@ -291,10 +308,12 @@ final class WeatherAirQuality {
                 String alertSource = "MET Malaysia";
 
                 String warnUrl = "https://api.data.gov.my/weather/warning/";
+                boolean alertsValid=false;
                 String warnText = fetchJsonText(warnUrl);
                 if (warnText != null && warnText.trim().startsWith("[")) {
                     try {
                         JSONArray warnArr = new JSONArray(warnText);
+                        alertsValid=true;
                         for (int i = 0; i < warnArr.length(); i++) {
                             JSONObject wItem = warnArr.getJSONObject(i);
                             JSONObject wIssue = wItem.optJSONObject("warning_issue");
@@ -426,7 +445,7 @@ final class WeatherAirQuality {
                                 : "Stay indoors and avoid open outdoor areas.";
                         alertSource = "Open-Meteo";
                         alertActive = true;
-                    } else if (code >= 65) {
+                    } else if (code == 65 || code == 82) {
                         alertTitle = isMalay ? "Amaran Hujan Lebat Semasa" : "Current Heavy Rain Warning";
                         alertFullTitle = alertTitle;
                         alertDetails = isMalay ? "Hujan lebat sedang turun di kawasan anda." : "Heavy rain currently falling in your area.";
@@ -436,45 +455,41 @@ final class WeatherAirQuality {
                     }
                 }
 
+                if(!GlassApplication.online() || lat!=AppLocationManager.getLatitude(context)
+                        || lon!=AppLocationManager.getLongitude(context))return;
                 SharedPreferences.Editor edit = prefs.edit();
-                if (wJson != null) edit.putString(KEY_WEATHER_JSON, wJson.toString());
-                if (fallbackAqiJson != null) edit.putString(KEY_AQI_JSON, fallbackAqiJson.toString());
-                edit.putInt(KEY_TEMP, temp)
-                    .putInt(KEY_CODE, code)
-                    .putInt(KEY_AQI, aqi)
-                    .putString(KEY_AQI_STATUS, aqiStatus)
-                    .putString(KEY_AQI_PARAM, aqiParam)
-                    .putString(KEY_AQI_STATION_PLACE, aqiPlace)
-                    .putString(KEY_AQI_DATETIME, aqiDateTime)
-                    .putBoolean(KEY_AQI_IS_JAS, isJas)
-                    .putBoolean(KEY_ALERT_ACTIVE, alertActive)
-                    .putString(KEY_ALERT_TITLE, alertTitle)
-                    .putString(KEY_ALERT_FULL_TITLE, alertFullTitle)
-                    .putString(KEY_ALERT_TIME_SPAN, alertTimeSpan)
-                    .putString(KEY_ALERT_DETAILS, alertDetails)
-                    .putString(KEY_ALERT_INSTRUCTION, alertInstruction)
-                    .putString(KEY_ALERT_SOURCE, alertSource)
-                    .putLong(KEY_ALERT_TIMESTAMP, now)
-                    .putLong(KEY_LAST_UPDATE, now)
-                    .apply();
-
-                Log.i(TAG, "Full weather & AQI synced successfully (JAS=" + isJas + ", IPU=" + aqi + ")");
+                if(wJson!=null) edit.putString(KEY_WEATHER_JSON,wJson.toString())
+                        .putInt(KEY_TEMP,temp).putInt(KEY_CODE,code).putLong(KEY_LAST_UPDATE,now);
+                if(aqi>=0){
+                    if(fallbackAqiJson!=null) edit.putString(KEY_AQI_JSON,fallbackAqiJson.toString());
+                    else edit.remove(KEY_AQI_JSON);
+                    edit.putLong(AIR_AT,now).putInt(KEY_AQI,aqi).putString(KEY_AQI_STATUS,aqiStatus)
+                        .putString(KEY_AQI_PARAM,aqiParam).putString(KEY_AQI_STATION_PLACE,aqiPlace)
+                        .putString(KEY_AQI_DATETIME,aqiDateTime).putBoolean(KEY_AQI_IS_JAS,isJas);
+                }
+                if(alertsValid || alertActive) edit.putBoolean(KEY_ALERT_ACTIVE,alertActive)
+                    .putString(KEY_ALERT_TITLE,alertTitle).putString(KEY_ALERT_FULL_TITLE,alertFullTitle)
+                    .putString(KEY_ALERT_TIME_SPAN,alertTimeSpan).putString(KEY_ALERT_DETAILS,alertDetails)
+                    .putString(KEY_ALERT_INSTRUCTION,alertInstruction).putString(KEY_ALERT_SOURCE,alertSource)
+                    .putLong(KEY_ALERT_TIMESTAMP,now);
+                edit.apply();
+                Log.i(TAG, "Finished weather refresh (JAS=" + isJas + ", IPU=" + aqi + ")");
 
                 if (onUpdated != null) {
                     new Handler(Looper.getMainLooper()).post(onUpdated);
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Weather/AQI sync error: " + e.getMessage());
-            }
+            } finally { busy.set(false); }
         }, "weather-aqi-sync").start();
     }
 
     /** Formats a clean Spannable UI string for the Home screen: "⛅ 29° Cerah  •  IPU 112 Tidak Sihat" */
     static CharSequence getFormatted(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        int temp = prefs.getInt(KEY_TEMP, 29);
+        int temp = prefs.getInt(KEY_TEMP, 0);
         int code = prefs.getInt(KEY_CODE, 2);
-        int aqi = prefs.getInt(KEY_AQI, 50);
+        int aqi = prefs.getInt(KEY_AQI, -1);
 
         boolean isMalay = AppLanguage.LANG_MS.equals(AppLanguage.getLanguage(context))
                 || AppLanguage.LANG_ID.equals(AppLanguage.getLanguage(context))
@@ -494,12 +509,16 @@ final class WeatherAirQuality {
 
         SpannableStringBuilder sb = new SpannableStringBuilder();
 
+        boolean weatherOk=fresh(prefs,KEY_LAST_UPDATE),airOk=fresh(prefs,AIR_AT);
+        if(!weatherOk && !airOk)return "—";
+        if(!weatherOk)return (isMalay?"IPU ":"API ")+aqi+" "+aqiStatus;
         // Weather: e.g. "⛅ 29° Cerah"
         int startWeather = sb.length();
         sb.append(icon).append(" ").append(String.valueOf(temp)).append("° ").append(condition);
         sb.setSpan(new ForegroundColorSpan(0xFFFFFFFF), startWeather, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.setSpan(new StyleSpan(Typeface.BOLD), startWeather, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
+        if(!airOk)return sb;
         // Separator: "  •  "
         int startDot = sb.length();
         sb.append("  •  ");
@@ -518,21 +537,22 @@ final class WeatherAirQuality {
     /** Returns full weather model for WeatherActivity dashboard. */
     static FullWeather getFullWeather(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if(!prefs.contains(KEY_LAST_UPDATE))return null;
         String wStr = prefs.getString(KEY_WEATHER_JSON, null);
         String aStr = prefs.getString(KEY_AQI_JSON, null);
 
-        int temp = prefs.getInt(KEY_TEMP, 29);
-        int apparentTemp = temp + 3;
+        int temp = prefs.getInt(KEY_TEMP, 0);
+        int apparentTemp = -999;
         int code = prefs.getInt(KEY_CODE, 2);
-        int highTemp = temp + 3;
-        int lowTemp = temp - 4;
-        int humidity = 78;
-        int windSpeed = 8;
-        int uvIndex = 6;
-        int rainChanceToday = 60;
-        int pressure = 1010;
-        String sunrise = "6:54 AM";
-        String sunset = "6:58 PM";
+        int highTemp = -999;
+        int lowTemp = -999;
+        int humidity = -1;
+        int windSpeed = -1, gusts=-1, direction=-1;
+        int uvIndex = -1;
+        int rainChanceToday = -1;
+        int pressure = -1;
+        String sunrise = "—";
+        String sunset = "—";
 
         List<HourlyItem> hourly = new ArrayList<>();
         List<DailyItem> daily = new ArrayList<>();
@@ -555,6 +575,8 @@ final class WeatherAirQuality {
                     }
                     humidity = (int) Math.round(curr.optDouble("relative_humidity_2m", humidity));
                     windSpeed = (int) Math.round(curr.optDouble("wind_speed_10m", windSpeed));
+                    gusts=curr.optInt("wind_gusts_10m",-1);
+                    direction=curr.optInt("wind_direction_10m",-1);
                     if (curr.has("surface_pressure")) {
                         pressure = (int) Math.round(curr.optDouble("surface_pressure", pressure));
                     }
@@ -588,36 +610,30 @@ final class WeatherAirQuality {
                     if (days != null) {
                         int len = Math.min(7, days.length());
                         for (int i = 0; i < len; i++) {
+                            if(maxTemps==null || minTemps==null || rains==null || dailyCodes==null ||
+                                    maxTemps.isNull(i) || minTemps.isNull(i) || rains.isNull(i) || dailyCodes.isNull(i)) break;
                             String dayStr = days.optString(i, "");
                             String dayLabel = i == 0 ? formatTodayLabel(context) : formatDayName(dayStr, context);
-                            int c = dailyCodes != null ? dailyCodes.optInt(i, 2) : 2;
-                            int mx = maxTemps != null ? (int) Math.round(maxTemps.optDouble(i, 31.0)) : 31;
-                            int mn = minTemps != null ? (int) Math.round(minTemps.optDouble(i, 24.0)) : 24;
-                            int r = rains != null ? rains.optInt(i, 50) : 50;
+                            int c = dailyCodes.getInt(i);
+                            int mx = (int)Math.round(maxTemps.getDouble(i));
+                            int mn = (int)Math.round(minTemps.getDouble(i));
+                            int r = rains.getInt(i);
 
                             List<HourlyItem> dayHourly = new ArrayList<>();
                             if (hTimes != null && hTemps != null) {
                                 int dayStartIdx = i * 24;
                                 for (int step = 0; step < 8; step++) {
                                     int hIdx = dayStartIdx + (step * 3);
-                                    if (hIdx < hTimes.length()) {
+                                    if (hIdx < hTimes.length() && !hTemps.isNull(hIdx) && hCodes!=null && !hCodes.isNull(hIdx) && hRains!=null && !hRains.isNull(hIdx)) {
                                         int hour = step * 3;
                                         String label = formatHourLabel(hour);
-                                        int t = (int) Math.round(hTemps.optDouble(hIdx, 28.0));
-                                        int hc = hCodes != null ? hCodes.optInt(hIdx, c) : c;
-                                        int hr = hRains != null ? hRains.optInt(hIdx, r) : r;
+                                        int t = (int) Math.round(hTemps.getDouble(hIdx));
+                                        int hc = hCodes.getInt(hIdx);
+                                        int hr = hRains.getInt(hIdx);
                                         dayHourly.add(new HourlyItem(label, getWeatherIcon(hc), t, hr));
                                     }
                                 }
                             }
-                            if (dayHourly.isEmpty()) {
-                                int[] sampleHours = {0, 3, 6, 9, 12, 15, 18, 21};
-                                for (int hour : sampleHours) {
-                                    int t = (hour >= 12 && hour <= 15) ? mx : (hour < 6 ? mn : (mx + mn) / 2);
-                                    dayHourly.add(new HourlyItem(formatHourLabel(hour), getWeatherIcon(c), t, r));
-                                }
-                            }
-
                             daily.add(new DailyItem(dayLabel, getWeatherIcon(c), mx, mn, r, c, dayHourly));
                         }
                     }
@@ -628,14 +644,15 @@ final class WeatherAirQuality {
                     int currentHour = nowCal.get(Calendar.HOUR_OF_DAY);
                     int count = 0;
                     for (int i = 0; i < hTimes.length() && count < 12; i++) {
+                        if(hTemps.isNull(i) || hCodes==null || hCodes.isNull(i) || hRains==null || hRains.isNull(i)) continue;
                         String tStr = hTimes.optString(i, "");
                         if (tStr.contains("T")) {
                             int hour = Integer.parseInt(tStr.substring(tStr.indexOf('T') + 1, tStr.indexOf(':')));
                             if (count > 0 || hour >= currentHour) {
                                 String label = count == 0 ? "Now" : formatHourLabel(hour);
-                                int t = (int) Math.round(hTemps.optDouble(i, 28.0));
-                                int c = hCodes != null ? hCodes.optInt(i, 2) : 2;
-                                int r = hRains != null ? hRains.optInt(i, 30) : 30;
+                                int t = (int) Math.round(hTemps.getDouble(i));
+                                int c = hCodes.getInt(i);
+                                int r = hRains.getInt(i);
                                 hourly.add(new HourlyItem(label, getWeatherIcon(c), t, r));
                                 count++;
                             }
@@ -647,23 +664,8 @@ final class WeatherAirQuality {
             }
         }
 
-        // Fill fallback if empty
-        if (hourly.isEmpty()) {
-            hourly.add(new HourlyItem("Now", "⛅", temp, 40));
-            hourly.add(new HourlyItem("6 PM", "⛅", temp, 35));
-            hourly.add(new HourlyItem("7 PM", "☁", temp - 1, 30));
-            hourly.add(new HourlyItem("8 PM", "☁", temp - 2, 25));
-            hourly.add(new HourlyItem("9 PM", "☁", temp - 2, 20));
-        }
-
-        if (daily.isEmpty()) {
-            daily.add(new DailyItem("Today", "⛅", highTemp, lowTemp, 60));
-            daily.add(new DailyItem("Sat", "🌧", 31, 24, 75));
-            daily.add(new DailyItem("Sun", "⛅", 32, 24, 50));
-        }
-
         // Air Quality
-        int aqi = prefs.getInt(KEY_AQI, 50);
+        int aqi = prefs.getInt(KEY_AQI, -1);
         boolean isJas = prefs.getBoolean(KEY_AQI_IS_JAS, true);
         String aqiStatus = prefs.getString(KEY_AQI_STATUS, "Sederhana");
         String aqiParam = prefs.getString(KEY_AQI_PARAM, "PM2.5");
@@ -671,8 +673,8 @@ final class WeatherAirQuality {
         String stationId = AppLocationManager.getStationId(context);
         String locationName = AppLocationManager.getLocationName(context).toUpperCase(Locale.ROOT);
 
-        double pm25 = aqi * 0.45;
-        double pm10 = aqi * 0.55;
+        double pm25 = Double.NaN;
+        double pm10 = Double.NaN;
 
         boolean isMalay = AppLanguage.LANG_MS.equals(AppLanguage.getLanguage(context))
                 || AppLanguage.LANG_ID.equals(AppLanguage.getLanguage(context))
@@ -684,12 +686,11 @@ final class WeatherAirQuality {
         }
         int aqiColor = getAqiColor(aqi);
 
-        SimpleDateFormat sdf = new SimpleDateFormat("h:mm a", Locale.getDefault());
-        String updated = sdf.format(new Date());
+        String updated = ReadingPolicy.stamp(prefs.getLong(KEY_LAST_UPDATE,0));
 
         return new FullWeather(locationName, stationId, stationPlace, isJas, temp, apparentTemp,
                 getWeatherCondition(code, isMalay), getWeatherIcon(code),
-                highTemp, lowTemp, humidity, windSpeed, uvIndex, rainChanceToday,
+                highTemp, lowTemp, humidity, windSpeed, gusts, direction, uvIndex, rainChanceToday,
                 sunrise, sunset, aqi, aqiStatus, aqiColor, aqiParam, pm25, pm10,
                 pressure, updated, hourly, daily);
     }
@@ -865,7 +866,7 @@ final class WeatherAirQuality {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         boolean active = prefs.getBoolean(KEY_ALERT_ACTIVE, false);
         String title = prefs.getString(KEY_ALERT_TITLE, "");
-        if (!active || title.isEmpty()) {
+        if (!fresh(prefs,KEY_ALERT_TIMESTAMP) || !active || title.isEmpty()) {
             return null;
         }
         String fullTitle = prefs.getString(KEY_ALERT_FULL_TITLE, title);
@@ -918,6 +919,7 @@ final class WeatherAirQuality {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(urlStr);
+            GlassApplication.requireOnline();
             conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);

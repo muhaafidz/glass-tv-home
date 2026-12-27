@@ -26,6 +26,8 @@ class DeckSnapshots {
         val icons = listOf(R.drawable.ic_play, R.drawable.ic_music, R.drawable.ic_livetv, R.drawable.ic_appearance)
         val deck = HomeDeck(paparazzi.context, DeckStyle(look, palette), "en", false, object : HomeDeck.Host {
             override fun count() = labels.size
+            override fun studio() = studio
+            override fun pinned(index:Int) = index==0
             override fun label(index:Int) = labels[index]
             override fun art(index:Int) = paparazzi.context.getDrawable(icons[index])!!.mutate().apply {
                 setTint(if (look=="ufuk" || look=="rimba") { if(index==0) 0xff102235.toInt() else -1 } else if (sea && index==0) 0xff041544.toInt() else if (sea || index==0 || palette=="ink") -1 else 0xff285949.toInt())
@@ -38,14 +40,15 @@ class DeckSnapshots {
         deck.focusCurrent()
         deck.update(Date(1778613480000L), "28°   Putrajaya", "Maghrib    7:23 PM")
         if (studio) {
-            deck.update(Date(1778613480000L), "", "Hold OK to pin")
+            deck.update(Date(1778613480000L), "", "")
             val root = android.widget.FrameLayout(paparazzi.context)
             root.addView(deck)
             root.addView(View(paparazzi.context).apply { setBackgroundColor(0x94000000.toInt()) })
-            val panel=DeckMenu(paparazzi.context, "Glass TV Studio", arrayOf(
-                "Layout    /    petak", "Colour    /    ink", "Reduce motion    /    Off",
-                "Default home", "Run setup again", "Licences"), -1) {}
-            val params=android.widget.FrameLayout.LayoutParams(780,-2,android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL)
+            val panel=ControlPanel(paparazzi.context,"Glass TV Studio",arrayOf(
+                "Layout","Colour","Reduce motion  ·  Off","My apps","Hidden apps  ·  0",
+                "Default home","Run setup again","Licences"),3,
+                {view,_ -> view.preview(look,palette,null,"Petak   /   Ink","Hold OK on an app to pin, move or hide it.") },{})
+            val params=android.widget.FrameLayout.LayoutParams(1692,912,android.view.Gravity.CENTER)
             root.addView(panel, params)
             paparazzi.snapshot(root)
         } else paparazzi.snapshot(deck)
@@ -57,8 +60,28 @@ class DeckSnapshots {
     @Test fun petak() = render(false, "paper")
     @Test fun ink() = render(false, "ink")
     @Test fun studioSettings() = render(false, "ink", true)
+    @Test fun colourPicker(){
+        val root=android.widget.FrameLayout(paparazzi.context)
+        root.setBackgroundColor(0xff080f19.toInt())
+        val panel=ControlPanel(paparazzi.context,"Colour",ControlPanel.names(DeckStyle.SUNSET,"nila"),0,
+            {view,i -> view.preview("ufuk",DeckStyle.SUNSET[i],null,"Ufuk   /   "+ControlPanel.name(DeckStyle.SUNSET[i]),"Browse colours. Press OK to apply or Back to cancel.") },{})
+        root.addView(panel,android.widget.FrameLayout.LayoutParams(1692,912,android.view.Gravity.CENTER))
+        paparazzi.snapshot(root)
+    }
+    @Test fun appActions(){
+        val root=android.widget.FrameLayout(paparazzi.context)
+        root.setBackgroundColor(0xff080f19.toInt())
+        root.addView(DeckMenu(paparazzi.context,"Cinema",arrayOf("Pin to favourites","Move","Hide from Home","App info","Cancel"),-1) {},
+            android.widget.FrameLayout.LayoutParams(780,-2,android.view.Gravity.CENTER))
+        paparazzi.snapshot(root)
+    }
+    @Test fun privacy(){
+        val page=Welcome(paparazzi.context,false,"en","rimba",false,{_,_,_,_,_ -> },{})
+        page.render(2)
+        paparazzi.snapshot(page)
+    }
     @Test fun setup() {
-        val page = Welcome(paparazzi.context, false, "en", "lautan", false, {_,_,_,_ -> }, {})
+        val page = Welcome(paparazzi.context, false, "en", "lautan", false, {_,_,_,_,_ -> }, {})
         page.render(1)
         paparazzi.snapshot(page)
     }

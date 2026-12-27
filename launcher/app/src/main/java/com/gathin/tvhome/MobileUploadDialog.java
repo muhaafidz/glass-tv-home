@@ -29,6 +29,7 @@ public class MobileUploadDialog {
     }
 
     public static void show(Context context, String profileId, OnAvatarUploadedListener listener) {
+        if(!GlassApplication.available(context)) return;
         float density = context.getResources().getDisplayMetrics().density;
         AlertDialog.Builder builder = new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
 
@@ -54,7 +55,8 @@ public class MobileUploadDialog {
 
         // IP Address URL Display Box
         String ip = LocalUploadServer.getLocalIpAddress();
-        String url = "http://" + ip + ":" + PORT;
+        UploadSession session=new UploadSession();
+        String url = "http://" + ip + ":" + PORT + session.path;
 
         LinearLayout urlBox = new LinearLayout(context);
         urlBox.setOrientation(LinearLayout.VERTICAL);
@@ -76,7 +78,11 @@ public class MobileUploadDialog {
 
         TextView tvUrl = new TextView(context);
         tvUrl.setText(url);
-        tvUrl.setTextSize(24);
+        android.widget.ImageView qr=new android.widget.ImageView(context);
+        int size=Math.round(145*density);
+        qr.setImageBitmap(com.gathin.tvhome.qrcode.QrBitmapUtil.createQrBitmap(url,size));
+        urlBox.addView(qr,new LinearLayout.LayoutParams(size,size));
+        tvUrl.setTextSize(15);
         tvUrl.setTextColor(Design.TEXT);
         tvUrl.setTypeface(context.getResources().getFont(R.font.outfit), android.graphics.Typeface.BOLD);
         tvUrl.setPadding(0, (int) (6 * density), 0, (int) (6 * density));
@@ -130,7 +136,7 @@ public class MobileUploadDialog {
 
         // Start Local Upload Server
         File saveDir = new File(context.getFilesDir(), "avatars");
-        LocalUploadServer.start(PORT, saveDir, uploadedFile -> {
+        LocalUploadServer.start(PORT, saveDir, session, uploadedFile -> {
             Toast.makeText(context, "✨ Avatar berjaya diterima dari telefon!", Toast.LENGTH_SHORT).show();
             dialog.dismiss();
             LocalUploadServer.stop();

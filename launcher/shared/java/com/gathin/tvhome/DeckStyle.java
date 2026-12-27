@@ -77,6 +77,24 @@ final class DeckStyle {
 
     Drawable ocean(Context ctx) {
         Drawable art = ctx.getDrawable(R.drawable.lautan_ray).mutate();
+        float[] matrix=matrix();
+        if(matrix!=null)art.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(matrix)));
+        return art;
+    }
+
+    int tint(int color){
+        float[] matrix=matrix();
+        if(matrix==null)return color;
+        int out=0xff000000;
+        for(int i=0;i<3;i++){
+            float v=matrix[i*5]*android.graphics.Color.red(color)+matrix[i*5+1]*android.graphics.Color.green(color)
+                    +matrix[i*5+2]*android.graphics.Color.blue(color);
+            out|=Math.max(0,Math.min(255,Math.round(v)))<<(16-i*8);
+        }
+        return out;
+    }
+
+    private float[] matrix() {
         // Keep the surface highlight and deep shadow while shifting the middle tones.
         float[] rgb;
         switch (palette) {
@@ -84,7 +102,7 @@ final class DeckStyle {
             case "bulan": rgb = new float[]{.68f,.85f,1f}; break;
             case "zamrud": rgb = new float[]{.08f,1f,.76f}; break;
             case "senjakala": rgb = new float[]{.66f,.4f,1f}; break;
-            default: return art;
+            default: return null;
         }
         float[] matrix = new float[20];
         for (int i=0; i<3; i++) {
@@ -93,8 +111,7 @@ final class DeckStyle {
             matrix[i*5+2] = rgb[i]*.50f;
         }
         matrix[18]=1;
-        art.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(matrix)));
-        return art;
+        return matrix;
     }
 
     static GradientDrawable box(int fill, float radius, int line, int stroke) {

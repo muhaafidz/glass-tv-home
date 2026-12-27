@@ -136,6 +136,7 @@ final class WeeklyAyah {
 
     /** Fetches today's verse. Network; never on the UI thread. */
     static Ayah refresh(Context ctx) {
+        if(!GlassApplication.online()) return null;
         String key = keyFor(day());
         try {
             JSONObject v = new JSONObject(get(API + "verses/by_key/" + key + "?fields=text_uthmani&translations="
@@ -163,6 +164,7 @@ final class WeeklyAyah {
     }
 
     private static String get(String url) throws Exception {
+        GlassApplication.requireOnline();
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);

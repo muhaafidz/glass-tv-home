@@ -46,6 +46,7 @@
     </queries>
 
     <application
+        android:name=".GlassApplication"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"

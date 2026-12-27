@@ -16,6 +16,26 @@ import java.util.concurrent.*;
 public final class StudioActivity extends Activity implements HomeDeck.Host {
     private SharedPreferences prefs;
     private HomeDeck deck;
+    private AppActions actions;
+    private List<Tile> catalog=Collections.emptyList();
+    private final android.util.LruCache<String,Drawable> icons=new android.util.LruCache<>(18);
+    private final Set<String> loading=new HashSet<>();
+    private final AppActions.Host host=new AppActions.Host(){
+        public List<String> visible(){
+            List<String> keys=new ArrayList<>();
+            for(Tile app:apps)keys.add(app.key);
+            return keys;
+        }
+        public String label(String key){
+            for(Tile app:catalog) if(app.key.equals(key))return app.label;
+            return null;
+        }
+        public void changed(String focus){
+            apps=new ArrayList<>(catalog);
+            actions.model.apply(apps,app->app.key);
+            deck.restore(focus);
+        }
+    };
     private Dialog prompt;
     private String language, look;
     private boolean reduced;
@@ -25,7 +45,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         public void run() {
-            deck.update(new Date(), "", tr("Hold OK to pin","Tahan OK untuk semat","Tahan OK untuk pin"));
+            deck.update(new Date(), "", "");
             handler.postDelayed(this,60000-System.currentTimeMillis()%60000);
         }
     };
@@ -47,6 +67,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     }
 
     private void drawHome() {
+        actions=new AppActions(this,language,host);
         deck=new HomeDeck(this,new DeckStyle(look,prefs.getString(look,DeckStyle.colors(look)[0])),language,!reduced,this);
         setContentView(deck);
         deck.focusCurrent();
@@ -55,7 +76,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     }
 
     private void setup() {
-        prompt=Welcome.show(this,true,language,look,reduced,(lang,style,reduce,unused)->{
+        prompt=Welcome.show(this,true,false,language,look,reduced,(lang,style,reduce,unused,online)->{
             language=lang;
             look=style;
             reduced=reduce;
@@ -67,13 +88,14 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
 
     private static final class Tile {
         final ResolveInfo activity;
-        final String label, key;
+        final String label, key, source;
         final ComponentName component;
         Tile(ResolveInfo info, PackageManager pm) {
             activity=info;
             component=new ComponentName(info.activityInfo.packageName,info.activityInfo.name);
             key=component.flattenToString();
-            label=info.loadLabel(pm).toString().trim();
+            source=info.activityInfo.applicationInfo.sourceDir;
+            label=info.loadLabel(pm).toString().replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"," ").trim();
         }
     }
 
@@ -85,39 +107,52 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             List<Tile> found=new ArrayList<>();
             for (ResolveInfo info:pm.queryIntentActivities(query,0)) {
                 if (!info.activityInfo.exported || getPackageName().equals(info.activityInfo.packageName)) continue;
-                found.add(new Tile(info,pm));
+                try {found.add(new Tile(info,pm));}
+                catch(android.content.res.Resources.NotFoundException ignored) {}
             }
             found.sort(Comparator.comparing(a->a.label,String.CASE_INSENSITIVE_ORDER));
             handler.post(()->{
                 if (request!=generation || isDestroyed()) return;
-                apps=found;
-                List<String> pins=pins();
-                apps.sort(Comparator.comparingInt(a->pins.contains(a.key)?pins.indexOf(a.key):4));
-                deck.bind();
-                deck.focusCurrent();
+                boolean same=found.size()==catalog.size();
+                for(int i=0;same && i<found.size();i++){
+                    Tile a=found.get(i),b=catalog.get(i);
+                    same=a.key.equals(b.key) && a.label.equals(b.label) && Objects.equals(a.source,b.source);
+                }
+                if(same)return;
+                catalog=found;
+                Set<String> present=new HashSet<>();
+                for(Tile item:found)present.add(item.key);
+                actions.model.retain(present);
+                actions.save();
+                host.changed(deck.focusedKey());
             });
         });
     }
 
-    private List<String> pins() {
-        List<String> result=new ArrayList<>();
-        String keys=prefs.getString("pins","");
-        if (!keys.isEmpty()) Collections.addAll(result,keys.split(","));
-        return result;
-    }
-
     public int count(){return apps.size();}
+    public String key(int i){return apps.get(i).key;}
+    public boolean pinned(int i){return actions.model.pins.contains(key(i));}
+    public boolean studio(){return true;}
     public String label(int i){return apps.get(i).label;}
-    public Drawable art(int i){return apps.get(i).activity.loadIcon(getPackageManager());}
-    public void pin(int i) {
-        Tile app=apps.remove(i);
-        apps.add(0,app);
-        List<String> order=new ArrayList<>();
-        for (int n=0;n<Math.min(4,count());n++) order.add(apps.get(n).key);
-        prefs.edit().putString("pins",String.join(",",order)).apply();
-        deck.first();
-        Toast.makeText(this,tr("Pinned","Disemat","Disematkan")+" · "+app.label,Toast.LENGTH_SHORT).show();
+    public Drawable art(int i){
+        Tile app=apps.get(i);
+        String token=app.key+"@"+app.source;
+        Drawable icon=icons.get(token);
+        if(icon==null && loading.add(token)) worker.execute(()->{
+            Drawable result;
+            try {result=app.activity.loadIcon(getPackageManager());}
+            catch(RuntimeException unavailable){result=getPackageManager().getDefaultActivityIcon();}
+            final Drawable loaded=result;
+            handler.post(()->{
+                loading.remove(token);
+                if(isDestroyed() || loaded==null)return;
+                icons.put(token,loaded);
+                deck.updateIcon(app.key,loaded);
+            });
+        });
+        return icon;
     }
+    public void pin(int i){actions.show(key(i));}
     public void open(int i, View source) {
         try {
             startActivity(Intent.makeMainActivity(apps.get(i).component)
@@ -129,47 +164,69 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     }
 
     public void tools(){ settings(); }
-    private void choose(String title,String[] options,int selected,java.util.function.IntConsumer apply) {
-        prompt=DeckMenu.show(this,title,options,selected,apply);
+    private String color(String layout){
+        return prefs.getString(layout,DeckStyle.colors(layout)[0]);
     }
-    public void settings() {
-        String[] rows={tr("Layout","Susun atur","Tata letak")+"    /    "+look,
-            tr("Colour","Warna","Warna")+"    /    "+prefs.getString(look,DeckStyle.colors(look)[0]),
-            tr("Reduce motion","Kurangkan gerakan","Kurangi gerakan")+"    /    "+(reduced?tr("On","Aktif","Aktif"):tr("Off","Mati","Mati")),
+    public void settings(){ settings(0); }
+
+    private void settings(int focus) {
+        String[] rows={
+            tr("Layout","Susun atur","Tata letak"),
+            tr("Colour","Warna","Warna"),
+            tr("Reduce motion","Kurangkan gerakan","Kurangi gerakan")+"  ·  "+(reduced?tr("On","Aktif","Aktif"):tr("Off","Mati","Mati")),
+            tr("My apps","Aplikasi saya","Aplikasi saya"),
+            tr("Hidden apps","Aplikasi tersembunyi","Aplikasi tersembunyi")+"  ·  "+actions.model.hidden.size(),
             tr("Default home","Pelancar utama","Peluncur utama"),
             tr("Run setup again","Ulang persediaan","Ulang pengaturan"),
-            tr("Licences","Lesen","Lisensi")};
-        choose("Glass TV Studio",rows,-1,i->{
-            switch(i) {
-                case 0:
-                    choose(rows[0],new String[]{"Lautan","Petak","Ufuk","Rimba"},Arrays.asList(DeckStyle.LOOKS).indexOf(look),n->{
-                        look=DeckStyle.LOOKS[n];
-                        prefs.edit().putString("look",look).apply();
-                        drawHome();
-                    });
-                    break;
-                case 1:
-                    String[] colors=DeckStyle.colors(look);
-                    choose(rows[1],colors,Arrays.asList(colors).indexOf(prefs.getString(look,colors[0])),n->{
-                        prefs.edit().putString(look,colors[n]).apply();
-                        drawHome();
-                    });
+            tr("Licences","Lesen","Lisensi")
+        };
+        String[] notes={
+            tr("Browse layouts. Press OK to apply or Back to cancel.","Pilih susun atur. OK untuk guna, Kembali untuk batal.","Pilih tata letak. OK untuk terapkan, Kembali untuk batal."),
+            tr("Each layout remembers its colour.","Warna disimpan bagi setiap susun atur.","Warna disimpan untuk tiap tata letak."),
+            tr("Turn off focus animations.","Matikan animasi fokus.","Matikan animasi fokus."),
+            tr("Hold OK on an app to pin, move or hide it.","Tahan OK untuk semat, pindah atau sembunyi.","Tahan OK untuk pin, pindah atau sembunyikan."),
+            tr("Choose a hidden app to restore it.","Pilih aplikasi untuk dipaparkan semula.","Pilih aplikasi untuk ditampilkan kembali."),
+            tr("Choose your launcher in Android settings if supported.","Pilih pelancar dalam tetapan Android jika disokong.","Pilih peluncur di pengaturan Android jika didukung."),
+            tr("Language, layout and motion.","Bahasa, susun atur dan gerakan.","Bahasa, tata letak dan gerakan."),
+            "Glass TV Studio 8.0   /   MIT   ·   Outfit OFL"
+        };
+        prompt=ControlPanel.show(this,"Glass TV Studio",rows,focus,
+                (panel,i)->panel.preview(look,color(look),null,ControlPanel.name(look)+"   /   "+ControlPanel.name(color(look)),notes[i]),i->{
+            switch(i){
+                case 0: case 1:
+                    boolean layouts=i==0;
+                    String[] values=layouts?DeckStyle.LOOKS:DeckStyle.colors(look);
+                    String current=layouts?look:color(look);
+                    prompt=ControlPanel.show(this,rows[i],ControlPanel.names(values,current),Arrays.asList(values).indexOf(current),
+                            (panel,n)->{
+                                String layout=layouts?values[n]:look;
+                                String palette=layouts?color(layout):values[n];
+                                panel.preview(layout,palette,null,ControlPanel.name(layout)+"   /   "+ControlPanel.name(palette),notes[0]);
+                            },n->{
+                                if(layouts)look=values[n];
+                                prefs.edit().putString(layouts?"look":look,values[n]).apply();
+                                drawHome();
+                                settings(i);
+                            });
+                    prompt.setOnCancelListener(d->settings(i));
                     break;
                 case 2:
                     reduced=!reduced;
                     prefs.edit().putBoolean("reduced",reduced).apply();
                     drawHome();
-                    Toast.makeText(this,rows[2].split("/")[0]+(reduced?tr("On","Aktif","Aktif"):tr("Off","Mati","Mati")),Toast.LENGTH_SHORT).show();
+                    settings(i);
                     break;
-                case 3:
+                case 3: actions.manage(); break;
+                case 4: actions.restore(); break;
+                case 5:
                     for(String action:new String[]{Settings.ACTION_HOME_SETTINGS,Settings.ACTION_SETTINGS}) {
-                        try { startActivity(new Intent(action)); return; }
-                        catch(ActivityNotFoundException | SecurityException ignored) {}
+                        try {startActivity(new Intent(action));return;}
+                        catch(ActivityNotFoundException | SecurityException ignored){}
                     }
                     Toast.makeText(this,tr("Unavailable","Tiada","Tidak tersedia"),Toast.LENGTH_SHORT).show();
                     break;
-                case 4: setup(); break;
-                case 5: notices(); break;
+                case 6: setup(); break;
+                case 7: notices(); break;
             }
         });
     }

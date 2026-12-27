@@ -97,6 +97,7 @@ final class PrayerTimes {
     }
 
     private static void syncInternal(Context context, Runnable onUpdated, boolean force) {
+        if(!GlassApplication.online()) return;
         new Thread(() -> {
             try {
                 SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -116,6 +117,7 @@ final class PrayerTimes {
                     // Majlis Ugama Islam Singapura (MUIS) official timetable via Aladhan Method 11
                     String urlStr = "https://api.aladhan.com/v1/calendarByCity/" + year + "/" + month + "?city=Singapore&country=Singapore&method=11";
                     URL url = new URL(urlStr);
+                    GlassApplication.requireOnline();
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                     conn.setConnectTimeout(8000);
                     conn.setReadTimeout(8000);
@@ -154,6 +156,7 @@ final class PrayerTimes {
                             : AppLocationManager.getLongitude(context);
                     String urlStr = "https://api.aladhan.com/v1/calendar/" + year + "/" + month + "?latitude=" + lat + "&longitude=" + lon + "&method=20";
                     URL url = new URL(urlStr);
+                    GlassApplication.requireOnline();
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                     conn.setConnectTimeout(8000);
                     conn.setReadTimeout(8000);
@@ -187,6 +190,7 @@ final class PrayerTimes {
                 } else {
                     String apiZone = (zone != null && zone.contains("_")) ? zone.split("_")[0] : zone;
                     URL url = new URL("https://api.waktusolat.app/v2/solat/" + apiZone);
+                    GlassApplication.requireOnline();
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                     conn.setConnectTimeout(8000);
                     conn.setReadTimeout(8000);

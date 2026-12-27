@@ -50,6 +50,7 @@ import java.util.Set;
  */
 public final class ModernSettingsDialog {
 
+    private static final int TAB_APPS = 4;
     private static final int TAB_PROFILE = 0;
     private static final int TAB_HOME_SCREEN = 1;
     private static final int TAB_APPEARANCE = 2;
@@ -244,12 +245,13 @@ public final class ModernSettingsDialog {
         }
 
         List<NavItem> navItems = new ArrayList<>();
-        navItems.add(new NavItem(TAB_APPEARANCE, copy(activity, "Look & layout", "Rupa & susun atur", "Tema & tata letak"), R.drawable.ic_appearance, Design.SURFACE_RAISED));
-        navItems.add(new NavItem(TAB_HOME_SCREEN, copy(activity, "Home & weather", "Utama & cuaca", "Beranda & cuaca"), R.drawable.ic_home_screen, Design.SURFACE_RAISED));
-        navItems.add(new NavItem(TAB_PRAYER, copy(activity, "Prayer & location", "Solat & lokasi", "Salat & lokasi"), R.drawable.ic_screen_weather, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_APPEARANCE, copy(activity, "Appearance", "Penampilan", "Tampilan"), R.drawable.ic_appearance, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_APPS, copy(activity, "My apps", "Aplikasi saya", "Aplikasi saya"), R.drawable.glass_library, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_HOME_SCREEN, copy(activity, "Preferences", "Pilihan", "Preferensi"), R.drawable.ic_home_screen, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_PRAYER, copy(activity, "Local services", "Servis tempatan", "Layanan lokal"), R.drawable.ic_screen_weather, Design.SURFACE_RAISED));
         navItems.add(new NavItem(TAB_CHILD_MODE, AppLanguage.strChildMode(activity), R.drawable.ic_shield_child, Design.SURFACE_RAISED));
         navItems.add(new NavItem(TAB_REMOTE, copy(activity, "Remote & Home", "Butang Home", "Tombol Home"), R.drawable.ic_remote, Design.SURFACE_RAISED));
-        navItems.add(new NavItem(TAB_GENERAL, copy(activity, "Device tools", "Alat peranti", "Alat perangkat"), R.drawable.ic_globe, Design.SURFACE_RAISED));
+        navItems.add(new NavItem(TAB_GENERAL, copy(activity, "System", "Sistem", "Sistem"), R.drawable.ic_globe, Design.SURFACE_RAISED));
         navItems.add(new NavItem(TAB_TV, copy(activity, "About & updates", "Info & kemas kini", "Info & pembaruan")
                 + (AppUpdateManager.isUpdateAvailable(activity) ? "  •" : ""), R.drawable.ic_tv_display, Design.SURFACE_RAISED));
 
@@ -687,13 +689,13 @@ public final class ModernSettingsDialog {
                 rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
                         copy(activity, "Layout", "Susun atur", "Tata letak"),
                         copy(activity, "Changes apply when you close settings", "Tutup tetapan untuk melihat perubahan", "Tutup pengaturan untuk melihat perubahan"),
-                        Tenang.label(activity, look), () -> choose(activity, Tenang.LOOKS, look, value -> {
+                        Tenang.label(activity, look), () -> previewChoice(activity,look,true,value -> {
                             Tenang.setLook(activity, value);
                             refresh.run();
                         })));
                 LinearLayout colours = buildCardRow(activity, density, outfit,
                         copy(activity, "Palette", "Warna", "Warna") + "  ·  " + Tenang.label(activity, palette),
-                        Tenang.describe(activity, palette), () -> choose(activity, Tenang.palettesOf(look), palette, value -> {
+                        Tenang.describe(activity, palette), () -> previewChoice(activity,look,false,value -> {
                             Tenang.setPalette(activity, look, value);
                             refresh.run();
                         }));
@@ -748,20 +750,24 @@ public final class ModernSettingsDialog {
                 rightContent.addView(buildCardRow(activity, density, outfit,
                         copy(activity, "Run setup again", "Ulang persediaan", "Ulang pengaturan"),
                         null, () -> { dismissCurrent(); activity.showWelcome(); }));
+            } else if (tab == TAB_APPS) {
+                rightContent.addView(buildCardRow(activity, density, outfit,
+                        copy(activity,"Manage apps","Urus aplikasi","Kelola aplikasi"),
+                        copy(activity,"Hold OK on any app to pin, move or hide it","Tahan OK untuk semat, pindah atau sembunyi","Tahan OK untuk pin, pindah atau sembunyikan"),
+                        ()->activity.manageApps(false)));
+                rightContent.addView(buildCardRow(activity,density,outfit,
+                        copy(activity,"Restore hidden apps","Pulihkan aplikasi","Pulihkan aplikasi"),
+                        copy(activity,"Child mode restrictions stay in effect","Sekatan mod kanak-kanak kekal","Pembatasan mode anak tetap berlaku"),
+                        ()->activity.manageApps(true)));
+                rightContent.addView(buildInfoCard(activity,density,outfit,
+                        copy(activity,"Favourites","Kegemaran","Favorit"),
+                        copy(activity,"Up to four stars. Other spaces fill automatically.","Sehingga empat bintang. Ruang lain diisi automatik.","Hingga empat bintang. Ruang lain terisi otomatis.")));
             } else if (tab == TAB_HOME_SCREEN) {
                 if (PanelOptions.grid(look)) {
                     rightContent.addView(buildCardRowWithBadge(activity, density, outfit,
                             copy(activity, "Apps per row", "Aplikasi sebaris", "Aplikasi per baris"), null,
                             String.valueOf(activity.getDockColumns()), () -> activity.showDockColumnsDialog(refresh)));
                 }
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        copy(activity, "Weather and air quality", "Cuaca dan kualiti udara", "Cuaca dan kualitas udara"),
-                        copy(activity, "Show both on Home", "Papar kedua-duanya di skrin utama", "Tampilkan keduanya di beranda"),
-                        activity.isWeatherWidgetEnabled(), activity::setWeatherWidgetEnabled));
-                rightContent.addView(buildSwitchRow(activity, density, outfit,
-                        copy(activity, "Weather alerts", "Amaran cuaca", "Peringatan cuaca"),
-                        copy(activity, "Independent of the weather display", "Berasingan daripada paparan cuaca", "Terpisah dari tampilan cuaca"),
-                        activity.isWeatherWarningEnabled(), activity::setWeatherWarningEnabled));
                 rightContent.addView(buildCardRow(activity, density, outfit,
                         copy(activity, "Navigation sounds", "Bunyi navigasi", "Suara navigasi"), null, activity::showSoundEffectsDialog));
                 rightContent.addView(buildCardRow(activity, density, outfit,
@@ -775,6 +781,21 @@ public final class ModernSettingsDialog {
                             activity.showLanguageDialog();
                         }));
             } else if (tab == TAB_PRAYER) {
+                rightContent.addView(buildSwitchRow(activity,density,outfit,
+                        copy(activity,"Online services","Servis dalam talian","Layanan daring"),
+                        copy(activity,"Weather, prayer times, readings, downloads and updates. Uses your region.",
+                            "Cuaca, solat, bacaan, muat turun dan kemas kini mengikut lokasi.",
+                            "Cuaca, salat, bacaan, unduhan dan pembaruan memakai lokasi."),
+                        GlassApplication.online(),enabled->{activity.setOnline(enabled); refresh.run();}));
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        copy(activity, "Weather and air quality", "Cuaca dan kualiti udara", "Cuaca dan kualitas udara"),
+                        copy(activity, "Show both on Home", "Papar kedua-duanya di skrin utama", "Tampilkan keduanya di beranda"),
+                        activity.isWeatherWidgetEnabled(), activity::setWeatherWidgetEnabled));
+                rightContent.addView(buildSwitchRow(activity, density, outfit,
+                        copy(activity, "Weather alerts", "Amaran cuaca", "Peringatan cuaca"),
+                        copy(activity, "Independent of the weather display", "Berasingan daripada paparan cuaca", "Terpisah dari tampilan cuaca"),
+                        activity.isWeatherWarningEnabled(), activity::setWeatherWarningEnabled));
+
                 rightContent.addView(buildCardRow(activity, density, outfit,
                         copy(activity, "Location and prayer zone", "Lokasi dan zon solat", "Lokasi dan zona salat"),
                         PrayerTimes.getShortZoneName(activity), () -> {
@@ -1007,6 +1028,20 @@ public final class ModernSettingsDialog {
     private static String copy(Context ctx, String en, String ms, String id) {
         String lang = AppLanguage.getLanguage(ctx);
         return AppLanguage.LANG_EN.equals(lang) ? en : AppLanguage.LANG_ID.equals(lang) ? id : ms;
+    }
+
+    private static void previewChoice(MainActivity activity,String look,boolean layouts,java.util.function.Consumer<String> save){
+        String[] values=layouts?Tenang.LOOKS:Tenang.palettesOf(look);
+        String current=layouts?look:Tenang.paletteOf(activity,look);
+        String heading=layouts?copy(activity,"Layout","Susun atur","Tata letak"):copy(activity,"Colour","Warna","Warna");
+        ControlPanel.show(activity,heading,ControlPanel.names(values,current),java.util.Arrays.asList(values).indexOf(current),
+                (panel,i)->{
+                    String layout=layouts?values[i]:look;
+                    String palette=layouts?Tenang.paletteOf(activity,layout):values[i];
+                    panel.preview(layout,palette,PanelOptions.grid(layout)?Swatches.colours(activity,layout,palette):null,
+                            Tenang.label(activity,layout)+"   /   "+Tenang.label(activity,palette),
+                            copy(activity,"OK saves. Back cancels. Close Settings to apply.","OK simpan. Kembali batal. Tutup Tetapan untuk guna.","OK simpan. Kembali batal. Tutup Pengaturan untuk menerapkan."));
+                },i->save.accept(values[i]));
     }
 
     private static void choose(MainActivity activity, String[] values, String selected,

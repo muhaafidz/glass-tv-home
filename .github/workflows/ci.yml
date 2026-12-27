@@ -56,3 +56,8 @@ jobs:
       - name: Verify Studio remains offline
         working-directory: launcher
         run: bash studio/verify.sh
+      - name: Verify TV layouts and app controls
+        working-directory: launcher
+        env:
+          TZ: UTC
+        run: ./gradlew --no-daemon -Psnapshots :app:verifyPaparazziDebug --tests '*.DeckSnapshots'
