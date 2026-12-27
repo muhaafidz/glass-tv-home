@@ -2,6 +2,7 @@ package com.gathin.tvhome;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -74,9 +75,24 @@ public class TenangTest {
         assertEquals("petak", Tenang.nextChoice("lautan"));
         assertEquals("ufuk", Tenang.nextChoice("petak"));
         assertEquals("rimba", Tenang.nextChoice("ufuk"));
-        assertEquals("sorot", Tenang.nextChoice("rimba"));
+        assertEquals("kaca", Tenang.nextChoice("rimba"));
+        assertEquals("sorot", Tenang.nextChoice("warisan"));
         assertEquals("auto", Tenang.nextChoice("sorot"));
         assertEquals("malam", Tenang.nextChoice("rubbish"));
+    }
+
+    @Test public void signatureLayoutsAndPalettes() {
+        for(String look:new String[]{"kaca","senyap","angkasa","warisan"}) {
+            assertEquals(look,Tenang.normaliseLook(look));
+            assertFalse(PanelOptions.grid(look));
+            for(String palette:DeckStyle.colors(look)) {
+                assertEquals(palette,Tenang.normalisePalette(look,palette));
+                assertTrue(new DeckStyle(look,palette,"columns").forest);
+                assertTrue(new DeckStyle(look,palette,"dock").dock);
+                DeckStyle grid=new DeckStyle(look,palette,"grid");
+                assertFalse(grid.dock||grid.forest||grid.sea);
+            }
+        }
     }
 
     @Test

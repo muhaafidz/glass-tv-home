@@ -30,7 +30,7 @@ class DeckSnapshots {
             override fun pinned(index:Int) = index==0
             override fun label(index:Int) = labels[index]
             override fun art(index:Int) = paparazzi.context.getDrawable(icons[index])!!.mutate().apply {
-                setTint(if (look=="ufuk" || look=="rimba") { if(index==0) 0xff102235.toInt() else -1 } else if (sea && index==0) 0xff041544.toInt() else if (sea || index==0 || palette=="ink") -1 else 0xff285949.toInt())
+                setTint(if (look=="ufuk" || look=="rimba" || (DeckStyle.signature(look) && look!="kaca")) { if(index==0) 0xff102235.toInt() else -1 } else if (sea && index==0) 0xff041544.toInt() else if (sea || index==0 || palette=="ink") -1 else 0xff285949.toInt())
             }
             override fun open(index:Int, source: View) {}
             override fun pin(index:Int) {}
@@ -55,6 +55,10 @@ class DeckSnapshots {
         } else paparazzi.snapshot(deck)
     }
 
+    @Test fun kaca() = render(false,"ais",true,true,"kaca")
+    @Test fun senyap() = render(false,"kapur",true,true,"senyap")
+    @Test fun angkasa() = render(false,"orbit",true,true,"angkasa")
+    @Test fun warisan() = render(false,"zamrud",true,true,"warisan")
     @Test fun ufuk() = render(false, "aprikot", look="ufuk")
     @Test fun rimba() = render(false, "lumut", look="rimba")
     @Test fun lautan() = render(true, "biru")
@@ -92,6 +96,11 @@ class DeckSnapshots {
     @Test fun privacy(){
         val page=Welcome(paparazzi.context,false,"en","rimba",false,{_,_,_,_,_ -> },{})
         page.render(2)
+        paparazzi.snapshot(page)
+    }
+    @Test fun senyapSetup() {
+        val page = Welcome(paparazzi.context, true, "en", "senyap", false, {_,_,_,_,_ -> }, {})
+        page.render(1)
         paparazzi.snapshot(page)
     }
     @Test fun setup() {

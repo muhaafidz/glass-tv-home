@@ -697,12 +697,21 @@ public final class ModernSettingsDialog {
                         })));
                 LinearLayout colours = buildCardRow(activity, density, outfit,
                         copy(activity, "Palette", "Warna", "Warna") + "  ·  " + Tenang.label(activity, palette),
-                        Tenang.describe(activity, palette), () -> previewChoice(activity,look,false,value -> {
+                        DeckStyle.signature(look) ? copy(activity,"Preview colours","Pratonton warna","Pratinjau warna") : Tenang.describe(activity, palette), () -> previewChoice(activity,look,false,value -> {
                             Tenang.setPalette(activity, look, value);
                             refresh.run();
                         }));
                 colours.addView(Swatches.row(activity, look, palette, density));
                 rightContent.addView(colours);
+                if (DeckStyle.signature(look)) {
+                    String language=AppLanguage.getLanguage(activity);
+                    rightContent.addView(buildCardRow(activity,density,outfit,ControlPanel.arrangementTitle(language),
+                            copy(activity,"Grid, dock or two columns","Grid, dok atau dua lajur","Kisi, dok atau dua kolom"),
+                            ()->ControlPanel.arrange(activity,language,look,palette,()->{
+                                Tenang.saveForProfile(activity);
+                                refresh.run();
+                            })));
+                }
                 if (PanelOptions.morning(look, palette)) {
                     rightContent.addView(buildSwitchRow(activity, density, outfit,
                             copy(activity, "Skip light mornings", "Langkau tema cerah", "Lewati tema terang"),

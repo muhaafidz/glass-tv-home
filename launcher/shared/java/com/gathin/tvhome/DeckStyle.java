@@ -10,12 +10,29 @@ final class DeckStyle {
     static final String[] PAPER = {"paper", "ink", "sage", "sand", "plum"};
     static final String[] SEA = {"biru", "karang", "bulan", "zamrud", "senjakala"};
 
-    static final String[] LOOKS={"lautan","petak","ufuk","rimba"};
+    static final String[] LOOKS={"lautan","petak","ufuk","rimba","kaca","senyap","angkasa","warisan"};
     static final String[] SUNSET={"aprikot","nila","mawar","madu","lagun"};
     static final String[] FOREST={"lumut","lagun","nila","madu","mawar"};
 
+    static final String[] GLASS={"ais","mutiara","pudina","ungu","pic"};
+    static final String[] QUIET={"kapur","perak","krim","embun","nila"};
+    static final String[] SPACE={"orbit","nebula","aurora","marikh","bulan"};
+    static final String[] HERITAGE={"zamrud","delima","nilam","kayu","arang"};
+
+    static boolean signature(String look){
+        return "kaca".equals(look)||"senyap".equals(look)||"angkasa".equals(look)||"warisan".equals(look);
+    }
+
+    static String arrangement(Context context,String look){
+        return signature(look)?context.getSharedPreferences("theme_prefs",0).getString(look+"_arrangement","auto"):"auto";
+    }
+
     static String[] colors(String look) {
         switch(look) {
+            case "kaca": return GLASS;
+            case "senyap": return QUIET;
+            case "angkasa": return SPACE;
+            case "warisan": return HERITAGE;
             case "lautan": return SEA;
             case "ufuk": return SUNSET;
             case "rimba": return FOREST;
@@ -23,7 +40,8 @@ final class DeckStyle {
         }
     }
 
-    final boolean sea, dock, forest;
+    final boolean sea, dock, forest, signature, quiet;
+    final String look;
     final int haze;
     final int background, tile, text, accent, selected;
     final String palette;
@@ -33,10 +51,50 @@ final class DeckStyle {
     }
 
     DeckStyle(String look, String palette) {
+        this(look,palette,"auto");
+    }
+
+    DeckStyle(String look,String palette,String arrangement) {
+        this.look=look;
+        signature=signature(look);
+        quiet="senyap".equals(look);
         sea="lautan".equals(look);
-        dock="ufuk".equals(look);
-        forest="rimba".equals(look);
+        boolean custom=signature && ("dock".equals(arrangement)||"columns".equals(arrangement)||"grid".equals(arrangement));
+        dock=custom?"dock".equals(arrangement):"ufuk".equals(look)||quiet||"angkasa".equals(look);
+        forest=custom?"columns".equals(arrangement):"rimba".equals(look)||"warisan".equals(look);
         this.palette = palette;
+        if(signature){
+            int i=Math.max(0,java.util.Arrays.asList(colors(look)).indexOf(palette));
+            if("kaca".equals(look)){
+                background=0xffecf8ff;
+                haze=new int[]{0xff88b6fa,0xffb7bccb,0xff65d4be,0xffb79afa,0xffffb586}[i];
+                text=0xff122248;
+                accent=0xff182f60;
+                tile=0x99ffffff;
+                selected=0xffffffff;
+            } else if(quiet){
+                background=0xff000000;
+                haze=0;
+                text=accent=new int[]{0xfffafafa,0xffbdd0dd,0xffffddb0,0xffaffadd,0xffc7bdff}[i];
+                tile=0;
+                selected=background;
+            } else if("warisan".equals(look)){
+                background=new int[]{0xff011d1c,0xff2b0916,0xff071633,0xff231407,0xff120e12}[i];
+                haze=new int[]{0xff07574c,0xff77243d,0xff224979,0xff744027,0xff453942}[i];
+                text=0xfffff5df;
+                accent=0xffffd48a;
+                selected=background;
+                tile=(background&0xffffff)|0xc9000000;
+            } else {
+                background=0xff030817;
+                haze=new int[]{0xff29539a,0xff663d91,0xff187873,0xff9c4035,0xff59627c}[i];
+                accent=new int[]{0xffade8ff,0xffeed2ff,0xffa0ffdd,0xffffcaab,0xffeef3ff}[i];
+                text=0xfff5fbff;
+                tile=0xdf101b33;
+                selected=background;
+            }
+            return;
+        }
         if (dock || forest) {
             switch(palette) {
                 case "lumut": background=0xff092b26; haze=0xff568772; accent=0xffdef5b5; break;
@@ -73,6 +131,14 @@ final class DeckStyle {
             default:
                 background=0xfff1eee6; tile=0xfffffdf9; text=0xff242923; accent=0xff19483c; selected=0xffffffff;
         }
+    }
+
+    Drawable artwork(Context ctx) {
+        if (quiet) return new android.graphics.drawable.ColorDrawable(background);
+        if (signature) return new SignatureArt(this);
+        if (sea) return ocean(ctx);
+        if (dock || forest) return new Landscape(this);
+        return new android.graphics.drawable.ColorDrawable(background);
     }
 
     Drawable ocean(Context ctx) {

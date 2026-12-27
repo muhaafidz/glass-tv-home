@@ -93,8 +93,8 @@ final class Welcome extends LinearLayout {
             b.setTextColor(f?0xff0a2330:Color.WHITE);
         });
         b.setOnClickListener(v->action.run());
-        LayoutParams lp=new LayoutParams(px(340),px(step==1 && !offline?40:48));
-        lp.topMargin=px(9);
+        LayoutParams lp=new LayoutParams(px(340),px(step==1?(offline?37:30):48));
+        lp.topMargin=px(step==1?4:9);
         content.addView(b,lp);
         return b;
     }
@@ -103,10 +103,10 @@ final class Welcome extends LinearLayout {
         TextView mark=text("glass tv     /     0"+(step+1)+"   —   03",15,0xff9be0db,true);
         content.addView(mark);
         TextView title=text(heading,33,Color.WHITE,true);
-        title.setPadding(0,px(15),0,px(7));
+        title.setPadding(0,px(step==1?6:15),0,px(7));
         content.addView(title);
         TextView intro=text(description,16,0xffc2d1e3,false);
-        intro.setPadding(0,0,px(45),px(13));
+        intro.setPadding(0,0,px(45),px(step==1?5:13));
         content.addView(intro);
     }
 
@@ -124,7 +124,12 @@ final class Welcome extends LinearLayout {
             lp.leftMargin=px(-139);
             poster.addView(ocean,lp);
         }
-        if ("ufuk".equals(name) || "rimba".equals(name)) {
+        if (DeckStyle.signature(name)) {
+            DeckStyle style=new DeckStyle(name,DeckStyle.colors(name)[0],DeckStyle.arrangement(getContext(),name));
+            poster.setBackground(DeckStyle.box(style.background,px(24),0,0));
+            poster.addView(new ControlPanel.Miniature(getContext(),name,style,null),
+                    new FrameLayout.LayoutParams(px(438),px(247),Gravity.CENTER_VERTICAL));
+        } else if ("ufuk".equals(name) || "rimba".equals(name)) {
             DeckStyle style=new DeckStyle(name,DeckStyle.colors(name)[0]);
             poster.setBackground(DeckStyle.box(style.background,px(24),0,0));
             View sky=new View(getContext());
@@ -164,7 +169,7 @@ final class Welcome extends LinearLayout {
             }
         }
         TextView caption=text(name.substring(0,1).toUpperCase(java.util.Locale.ROOT)+name.substring(1),34,
-                paper?0xff19483c:Color.WHITE,true);
+                "kaca".equals(name)?0xff122248:paper?0xff19483c:Color.WHITE,true);
         caption.setPadding(px(32),0,0,px(24));
         poster.addView(caption,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
     }
@@ -188,7 +193,7 @@ final class Welcome extends LinearLayout {
         } else if(step==1){
             header(tr("Your home","Skrin utama","Beranda Anda"),
                     tr("Move to preview. Press OK to choose.","Gerak untuk pratonton. Tekan OK untuk pilih.","Geser untuk pratinjau. Tekan OK untuk memilih."));
-            String[] options=offline?DeckStyle.LOOKS:new String[]{"lautan","petak","ufuk","rimba","tenang","sorot"};
+            String[] options=offline?DeckStyle.LOOKS:new String[]{"lautan","petak","ufuk","rimba","kaca","senyap","angkasa","warisan","tenang","sorot"};
             for(String name:options){
                 TextView b=choice(name.substring(0,1).toUpperCase(java.util.Locale.ROOT)+name.substring(1),
                         ()->{look=name;render(2);});

@@ -95,7 +95,7 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
         actions=new AppActions(this,language,host);
         apps=new ArrayList<>(catalog);
         actions.model.apply(apps,app->app.key);
-        deck=new HomeDeck(this,new DeckStyle(look,prefs.getString(look,DeckStyle.colors(look)[0])),language,!reduced,this);
+        deck=new HomeDeck(this,new DeckStyle(look,color(look),DeckStyle.arrangement(this,look)),language,!reduced,this);
         setContentView(deck);
         deck.focusCurrent();
         handler.removeCallbacks(tick);
@@ -228,8 +228,18 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             tr("Language, layout and motion.","Bahasa, susun atur dan gerakan.","Bahasa, tata letak dan gerakan."),
             "Glass TV Studio 8.0   /   MIT   ·   Outfit OFL"
         };
-        prompt=ControlPanel.show(this,"Glass TV Studio",rows,focus,
-                (panel,i)->panel.preview(look,color(look),null,ControlPanel.name(look)+"   /   "+ControlPanel.name(color(look)),notes[i]),i->{
+        // Keep action IDs stable when App layout is available next to Colour.
+        int[] order=DeckStyle.signature(look)?new int[]{0,1,9,2,3,4,5,6,7,8}:new int[]{0,1,2,3,4,5,6,7,8};
+        String[] menu=new String[order.length];
+        int selected=0;
+        for(int n=0;n<order.length;n++){
+            menu[n]=order[n]==9?ControlPanel.arrangementTitle(language):rows[order[n]];
+            if(order[n]==focus)selected=n;
+        }
+        prompt=ControlPanel.show(this,"Glass TV Studio",menu,selected,
+                (panel,row)->panel.preview(look,color(look),null,ControlPanel.name(look)+"   /   "+ControlPanel.name(color(look)),
+                        order[row]==9?tr("Grid, dock or two columns","Grid, dok atau dua lajur","Kisi, dok atau dua kolom"):notes[order[row]]),row->{
+            int i=order[row];
             switch(i){
                 case 0: case 1:
                     boolean layouts=i==0;
@@ -266,6 +276,10 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
                     break;
                 case 7: setup(); break;
                 case 8: notices(); break;
+                case 9:
+                    prompt=ControlPanel.arrange(this,language,look,color(look),()->{drawHome();settings(9);});
+                    prompt.setOnCancelListener(dialog->settings(9));
+                    break;
             }
         });
     }

@@ -1,6 +1,6 @@
 # Glass TV 8.0 · Android TV release candidate
 
-**Private testing only.** This branch builds 8.0.0-rc5. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
+**Private testing only.** This branch builds 8.0.0-rc6. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
 
 ## Which build to try
 
@@ -8,10 +8,10 @@
 |---|---|---|
 | Package | com.gathin.tvhome.studio | com.gathin.tvhome |
 | Recommended use | Offline, paid download candidate | Full-featured sideload testing |
-| Home screens | Lautan, Petak, Ufuk, Rimba | Lautan, Petak, Ufuk, Rimba, Tenang, Sorot |
+| Home screens | Lautan, Petak, Ufuk, Rimba, Kaca, Senyap, Angkasa, Warisan | Lautan, Petak, Ufuk, Rimba, Kaca, Senyap, Angkasa, Warisan, Tenang, Sorot |
 | Apps | Installed TV apps exposing a Leanback launch activity | Existing app discovery, profiles and locks |
 | Local services | Clock and date | Includes network weather, prayer, daily reading and device tools |
-| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc5 |
+| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc6 |
 | Android | TV with Android 8 or later, targets API 36 | Android 8 or later, targets API 34 |
 
 Use Studio to try the design alongside an existing installation. Open it from Apps and leave default Home unchanged for the first test. Some manufacturers restrict launcher selection. If the TV supports it, use **Settings → Default home** to choose a launcher. Select the previous launcher again before removing Studio. Android settings names vary by device. Avoid disabling the original launcher. If the default picker is unavailable, open Studio as an app.
@@ -21,11 +21,24 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 ## Getting around
 
 1. On first launch choose English, Bahasa Melayu or Bahasa Indonesia. Move up and down to preview a layout and press OK. Choose reduced motion if desired and start. The full build offers optional town selection. Back revisits the previous step. Skip keeps current preferences.
-2. Lautan uses an illustrated manta ray and an angled vertical list. Petak uses a clock and a three-column grid. Ufuk puts six shortcuts in a horizontal dock below a sunset. Press Left or Right to move across the dock and through pages in All apps. Rimba has three rows of two shortcuts beside a forest scene. Use Up and Down for rows and Left and Right for columns. Each of the four layouts remembers its own colour. There are five palettes per layout.
-3. Hold OK on an app for **Pin to favourites, Move, Hide from Home, App info** or Cancel. A star marks each explicit pin. Four pins fit. Confirm before replacing the last one. Move reorders apps inside the selected group. Unpinning may leave an app visible as a suggestion. With fewer than four favourites, the four newer layouts fill remaining spaces from the other apps.
+2. Lautan uses an illustrated manta ray and an angled vertical list. Petak uses a clock and a three-column grid. Ufuk puts six shortcuts in a horizontal dock below a sunset. Press Left or Right to move across the dock and through pages in All apps. Rimba has three rows of two shortcuts beside a forest scene. Use Up and Down for rows and Left and Right for columns. Each of the eight shared layouts remembers its own colour. There are five palettes per layout.
+3. Hold OK on an app for **Pin to favourites, Move, Hide from Home, App info** or Cancel. A star marks each explicit pin. Four pins fit. Confirm before replacing the last one. Move reorders apps inside the selected group. Unpinning may leave an app visible as a suggestion. With fewer than four favourites, the eight shared layouts fill remaining spaces from the other apps.
 4. Choose **Settings → My apps** for the full list. Restore a hidden app from **My apps → Restore hidden apps** in Home or **Hidden apps** in Studio. Hiding an icon does not uninstall an app. Child Mode has independent restrictions and Home requires its PIN to manage apps while active. App order is shared on the TV. Each edition keeps its own data.
-5. In Lautan, Petak, Ufuk and Rimba, press Menu or move up from the first row to the top-right control and press OK. Use All apps to browse beyond the first four. Back returns to the shortcuts. Studio only shows apps with a TV launch activity.
+5. In all eight shared layouts, press Menu or move up from the first row to the top-right control and press OK. Use All apps to browse beyond the first four. Back returns to the shortcuts. Studio only shows apps with a TV launch activity.
 6. Select **Settings → Run setup again** in Studio. In Home open **Appearance → Run setup again**. Existing Home installations with launch history skip first-run setup. Fixed layouts hide grid size, compact layout and wallpaper controls. Daily reading moves to the quick menu if enabled.
+
+## RC6 themes and upgrade
+
+Install the matching test APK over RC5. Both launchers use version code 85 and the installer uses 10. Existing choices carry over.
+
+| Theme | Artwork | Default app layout |
+|---|---|---|
+| Kaca | Translucent tiles over pastel ribbons | Grid |
+| Senyap | Black with a centered clock in dock mode. Favourite names appear on focus and labels remain visible in All apps. | Dock |
+| Angkasa | Ringed planet and star field | Dock |
+| Warisan | Gold floral and diamond motifs inspired by songket | Two columns |
+
+Choose one of these four in **Layout**. Each has five colours and remembers its own arrangement. Open **Settings → App layout** in Studio or **Settings → Appearance → App layout** in Home. Preview a choice, press OK to save or Back to cancel. Choose Default to restore the theme’s original arrangement. Close Home settings to apply changes. In Home these choices follow the active profile. Senyap always hides the brand and pin marks on the home screen.
 
 ## RC5 changes and upgrade notes
 
@@ -42,7 +55,7 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 
 Open **Settings → Features** in either edition. All four options start off, including on upgrades from RC3. They apply across layouts in the same edition.
 
-- **Minimal mode** hides favourite stars, the Home brand and navigation hints on the four illustrated layouts. The library keeps its page information. Tenang and Sorot hide the greeting and favourite marks. Sorot also hides its remote hint. App names, Settings and saved favourites remain available.
+- **Minimal mode** hides favourite stars, the Home brand and navigation hints on the eight shared layouts. The library keeps its page information. Tenang and Sorot hide the greeting and favourite marks. Sorot also hides its remote hint. App names, Settings and saved favourites remain available.
 - **Folders** keeps All apps one press away. Open All apps and move up from the first row to the Folders button. On Tenang and Sorot use the top bar, press Menu or choose **Settings → My apps → Folders**. Hold OK on an app and choose Folders to create a group or change membership. Select Folders again in Features to edit groups or turn them off. Membership survives turning the feature off. Hidden apps stay out of folder lists. Deleting a folder leaves the apps installed.
 - **App icons** offers Monochrome and Themed initials. Hold OK on an app and choose Icon style to make an exception. Choose Follow theme to remove the exception. Selecting Original globally suspends all overrides.
 - **Startup app** uses the first eligible Home visit after a reboot. Select Off to disable. The TV must expose Android’s boot counter and make Glass TV the default launcher. Opening Glass TV from Apps alone does not trigger it. If the app is missing, RC5 briefly checks again while the launcher stays in focus. Interaction or leaving the launcher cancels the pending launch. It saves the attempt before opening the app, skips missing or hidden apps and skips Home Child Mode. It adds no service, permission or boot receiver. Standby usually does not reboot a TV.
@@ -56,7 +69,7 @@ Open **Settings → Features** in either edition. All four options start off, in
 - Weather and air quality have separate observation times. The dashboard dates the last good forecast. A dash indicates unavailable data. Studio remains offline and does not include those services.
 - Pair phone uploads with the current QR code. Closing the dialog ends that session. The link grants access to the corresponding transfer page, including photo management on the wallpaper page. Use only on trusted private Wi-Fi. HTTP does not encrypt traffic. Keep the QR and URL private.
 
-### Manual RC5 checks still required
+### Manual RC6 checks still required
 
 | Scenario | Expected result |
 |---|---|
@@ -80,9 +93,9 @@ Open **Settings → Features** in either edition. All four options start off, in
 
 **Glass TV Studio**
 
-*Four TV layouts, four favourite apps and a home screen that works offline.*
+*Eight TV themes, four favourite apps and a home screen that works offline.*
 
-Choose the sweeping blue of Lautan, the quiet grid of Petak, the sunset dock of Ufuk or the forest view of Rimba. Pick a colour, pin the apps your household uses most and reach the rest from All apps. Everything works with a directional remote. Reduce motion for gentler navigation. Group your apps in folders, choose matching initials or hide extra hints with Minimal mode.
+Explore the stars with Angkasa, try the gold patterns of Warisan or keep the room dark with Senyap. Pick a colour, pin the apps your household uses most and reach the rest from All apps. Everything works with a directional remote. Reduce motion for gentler navigation. Group your apps in folders, choose matching initials or hide extra hints with Minimal mode.
 
 Studio runs offline and has no ads, subscriptions or account sign-in. It launches TV apps already installed on your device. Streaming services, content and subscriptions are separate. Some TVs allow you to choose Studio as your default home. On others, launch it from Apps.
 
@@ -115,4 +128,4 @@ The Studio release bundle is generated at `launcher/studio/build/outputs/bundle/
 - [ ] Verify cold start, first-run Back and Skip, reboot, focus restoration, app launch and return, long OK, removal of pinned apps, empty app list, 1–3 apps, 7+ apps and long labels on real remotes. Include a remote without a Menu button.
 - [ ] Check all three languages, 12/24-hour clocks, reduced motion, all palettes, overscan and readability at viewing distance on a low-memory 720p TV, a 1080p TV and a 4K device. Measure startup, heap and frame timing on hardware. Test sleep and wake.
 - [ ] Verify optional Home assignment and recovery on each advertised model. Test purchase, reinstall, signed upgrade and refund through the intended store. Publish support terms, device limits, privacy information and authentic device screenshots. Review the proposed icon, TV banner and feature art in `launcher/studio/branding`. Native previews in this repo use sample data.
-- [ ] Keep Home and the installer out of the Studio listing. Confirm commercial rights for network services and media. Review phone pairing, updates, privileged actions and signing separately before selling Home. See [RC5 verification](RC5-VERIFICATION.md).
+- [ ] Keep Home and the installer out of the Studio listing. Confirm commercial rights for network services and media. Review phone pairing, updates, privileged actions and signing separately before selling Home. See [RC6 verification](RC6-VERIFICATION.md).

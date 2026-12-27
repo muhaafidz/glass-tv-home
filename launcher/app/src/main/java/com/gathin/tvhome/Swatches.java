@@ -27,7 +27,7 @@ final class Swatches {
     static int[] colours(Context ctx, String look, String palette) {
         if (Tenang.LOOK_PETAK.equals(look) || Tenang.landscape(look)) {
             DeckStyle s = new DeckStyle(look, palette);
-            return new int[]{s.background, s.tile, s.accent};
+            return new int[]{s.background, s.signature ? s.haze : s.tile, s.accent};
         }
         int style;
         if (Tenang.LOOK_TENANG.equals(look)) {

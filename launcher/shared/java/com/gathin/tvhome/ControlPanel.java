@@ -80,7 +80,7 @@ final class ControlPanel extends LinearLayout {
             row.setOnFocusChangeListener((v,f)->{
                 if(f){mark(index);preview.render(this,index);}
             });
-            LayoutParams lp=new LayoutParams(-1,px(labels.length>8?34:labels.length>7?38:45));
+            LayoutParams lp=new LayoutParams(-1,px(labels.length>9?31:labels.length>8?34:labels.length>7?38:45));
             lp.topMargin=px(6);
             left.addView(row,lp);
         }
@@ -174,7 +174,30 @@ final class ControlPanel extends LinearLayout {
     }
 
     void preview(String look,String palette,int[] classic,String caption,String note){
-        DeckStyle style=new DeckStyle(look,palette);
+        preview(look,palette,classic,caption,note,DeckStyle.arrangement(getContext(),look));
+    }
+
+    static String arrangementTitle(String language){
+        return DeckStyle.tr(language,"App layout","Susunan aplikasi","Tata letak aplikasi");
+    }
+
+    static Dialog arrange(Activity owner,String language,String look,String palette,Runnable saved){
+        String[] keys={"auto","grid","dock","columns"};
+        String[] labels={DeckStyle.tr(language,"Default","Asal","Bawaan"),
+                DeckStyle.tr(language,"Grid","Grid","Kisi"),DeckStyle.tr(language,"Dock","Dok","Dok"),
+                DeckStyle.tr(language,"Two columns","Dua lajur","Dua kolom")};
+        int active=Math.max(0,java.util.Arrays.asList(keys).indexOf(DeckStyle.arrangement(owner,look)));
+        labels[active]="✓   "+labels[active];
+        return show(owner,arrangementTitle(language),labels,active,
+                (panel,i)->panel.preview(look,palette,null,name(look)+"   /   "+name(palette),
+                        DeckStyle.tr(language,"OK saves. Back cancels.","OK simpan. Kembali batal.","OK simpan. Kembali batal."),keys[i]),i->{
+                    owner.getSharedPreferences("theme_prefs",0).edit().putString(look+"_arrangement",keys[i]).apply();
+                    saved.run();
+                });
+    }
+
+    void preview(String look,String palette,int[] classic,String caption,String note,String arrangement){
+        DeckStyle style=new DeckStyle(look,palette,arrangement);
         picture.removeAllViews();
         picture.addView(new Miniature(getContext(),look,style,classic));
         title.setText(caption);
@@ -195,7 +218,7 @@ final class ControlPanel extends LinearLayout {
         for(int i=0;i<colors.length;i++)colors[i]=style.tint(colors[i]);
         return colors;
     }
-    private static final class Miniature extends View {
+    static final class Miniature extends View {
         final DeckStyle style;
         final int[] classic;
         final boolean sorot;
@@ -207,9 +230,7 @@ final class ControlPanel extends LinearLayout {
             sorot="sorot".equals(look);
             if(classic!=null)setBackground(new android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{classic[0],classic[1]}));
-            else if(style.sea)setBackground(style.ocean(ctx));
-            else if(style.dock || style.forest)setBackground(new Landscape(style));
-            else setBackgroundColor(style.background);
+            else setBackground(style.artwork(ctx));
             p.setTypeface(getResources().getFont(R.font.outfit_bold));
         }
         void box(Canvas c,int x,int y,int w,int h,int radius,int color){
@@ -222,11 +243,12 @@ final class ControlPanel extends LinearLayout {
             int ink=classic==null?style.text:Color.WHITE;
             p.setColor(ink);
             p.setTextSize(30);
-            c.drawText("glass tv",50,63,p);
+            if(!style.quiet)c.drawText("glass tv",50,63,p);
             p.setTextSize(77);
-            c.drawText("7:18",style.sea?722:53,style.sea?420:sorot?355:185,p);
+            c.drawText("7:18",style.sea?722:style.quiet&&style.dock?404:53,style.sea?420:sorot?355:185,p);
             for(int i=0;i<6;i++){
                 int color=classic==null?(i==0?style.accent:style.tile):(i==0?classic[2]:0x60ffffff);
+                if(style.quiet && i>0)color=0x55ffffff;
                 if(classic!=null)box(c,52+i*145,sorot?108:352,130,92,14,color);
                 else if(style.sea){
                     c.save();

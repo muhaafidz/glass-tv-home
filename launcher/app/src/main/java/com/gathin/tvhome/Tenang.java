@@ -17,7 +17,7 @@ final class Tenang {
     static final String MALAM = "malam", SENJA = "senja", EMBUN = "embun", AUTO = "auto";
     /** Looks (docs/LAYOUT-RESEARCH.md): Tenang uses the palettes above; Lautan and Sorot have their own colours. */
     static final String LOOK_TENANG = "tenang", LOOK_LAUTAN = "lautan", LOOK_PETAK = "petak", LOOK_UFUK = "ufuk", LOOK_RIMBA = "rimba", LOOK_SOROT = "sorot";
-    static final String[] LOOKS = {LOOK_TENANG, LOOK_LAUTAN, LOOK_PETAK, LOOK_UFUK, LOOK_RIMBA, LOOK_SOROT};
+    static final String[] LOOKS = {LOOK_TENANG, LOOK_LAUTAN, LOOK_PETAK, LOOK_UFUK, LOOK_RIMBA, "kaca", "senyap", "angkasa", "warisan", LOOK_SOROT};
 
     /**
      * Each look's palettes, in the order Settings → Warna cycles them. The first of Lautan and Sorot is the
@@ -116,7 +116,8 @@ final class Tenang {
      */
     static String currentKey(Context ctx) {
         String look = look(ctx);
-        return LOOK_TENANG.equals(look) ? current(ctx) : look + ":" + paletteOf(ctx, look);
+        return LOOK_TENANG.equals(look) ? current(ctx) : look + ":" + paletteOf(ctx, look)
+                + (DeckStyle.signature(look)?":"+DeckStyle.arrangement(ctx,look):"");
     }
 
     /**
@@ -124,7 +125,7 @@ final class Tenang {
      * Picking a Tenang mode sets look=tenang and the palette; picking a look keeps the palette as it was,
      * so going back to Tenang returns exactly the old look.
      */
-    static final String[] CHOICES = {AUTO, MALAM, SENJA, EMBUN, LOOK_LAUTAN, LOOK_PETAK, LOOK_UFUK, LOOK_RIMBA, LOOK_SOROT};
+    static final String[] CHOICES = {AUTO, MALAM, SENJA, EMBUN, LOOK_LAUTAN, LOOK_PETAK, LOOK_UFUK, LOOK_RIMBA, "kaca", "senyap", "angkasa", "warisan", LOOK_SOROT};
 
     static String choice(Context ctx) {
         String look = look(ctx);
@@ -188,6 +189,10 @@ final class Tenang {
             case "pasir": return en ? "Warm sand and coffee" : "Pasir dan kopi yang hangat";
             case LOOK_TENANG: return en ? "Calm: colours that follow the day" : "Tenang: warna yang mengikut hari";
             case LOOK_LAUTAN: return en ? "Deep sea: slanted list left, Islamic info right" : "Laut dalam: senarai condong kiri, maklumat Islam kanan";
+            case "kaca": return en ? "Frosted glass" : "Kaca kabur";
+            case "senyap": return en ? "Show app names on focus" : "Nama aplikasi apabila difokus";
+            case "angkasa": return en ? "A planet among the stars" : "Planet di antara bintang";
+            case "warisan": return en ? "Gold woven patterns" : "Corak tenunan emas";
             case LOOK_UFUK: return en ? "Horizontal dock at sunset" : "Dok mendatar ketika senja";
             case LOOK_RIMBA: return en ? "Two columns beside a forest" : "Dua lajur di tepi hutan";
             case LOOK_PETAK: return en ? "Six tiles with four favourites" : "Enam petak dengan empat kegemaran";
@@ -238,7 +243,7 @@ final class Tenang {
     }
 
     static boolean landscape(String look) {
-        return LOOK_UFUK.equals(look) || LOOK_RIMBA.equals(look);
+        return LOOK_UFUK.equals(look) || LOOK_RIMBA.equals(look) || DeckStyle.signature(look);
     }
 
     static String[] palettesOf(String look) {
@@ -277,7 +282,9 @@ final class Tenang {
 
     // ---- A look per profile: each profile remembers its own look and palettes ----
 
-    private static final String[] PROFILE_KEYS = {"look", "palette", "lautan_palette", "petak_palette", "ufuk_palette", "rimba_palette", "sorot_palette"};
+    private static final String[] PROFILE_KEYS = {"look", "palette", "lautan_palette", "petak_palette", "ufuk_palette", "rimba_palette", "sorot_palette",
+            "kaca_palette", "senyap_palette", "angkasa_palette", "warisan_palette",
+            "kaca_arrangement", "senyap_arrangement", "angkasa_arrangement", "warisan_arrangement"};
 
     /** Saves the current look and palettes as the active profile's own. */
     static void saveForProfile(Context ctx) {
