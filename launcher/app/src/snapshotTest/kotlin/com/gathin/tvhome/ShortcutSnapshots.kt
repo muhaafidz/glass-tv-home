@@ -23,12 +23,12 @@ class ShortcutSnapshots {
         renderingMode = com.android.ide.common.rendering.api.SessionParams.RenderingMode.NORMAL,
     )
 
-    private fun render(look:String,mode:Int,position:Int,stars:Boolean=false){
+    private fun render(look:String,mode:Int,position:Int,stars:Boolean=false, tint:Boolean=false, light:Boolean=false){
         val labels=listOf("Cinema","Pulse","Reel+","Play","Live","Orbit","Sports","Vista","Travel","Gallery","News","Studio")
         val colors=listOf(0xffed1531,0xff8e36f4,0xff00cfa1,0xffff802d,0xff2083ff,0xff7733ed,0xff00be99,0xffff5932)
         val deck=HomeDeck(paparazzi.context,DeckStyle(look,DeckStyle.colors(look)[0]),"en",false,object:HomeDeck.Host{
             override fun count()=32
-            override fun shortcuts()=ShortcutStyle(12,mode,stars,true)
+            override fun shortcuts()=ShortcutStyle(12,mode,stars,true,tint,light)
             override fun studio()=true
             override fun pinned(index:Int)=index<12
             override fun label(index:Int)=labels[index%12]
@@ -65,6 +65,9 @@ class ShortcutSnapshots {
         paparazzi.snapshot(deck)
     }
 
+    @Test fun adaptive()=render("angkasa",1,0,true,true)
+    @Test fun starIcons()=render("petak",2,4,true)
+    @Test fun lightMode()=render("kaca",1,0,true,true,true)
     @Test fun banners()=render("kaca",1,0)
     @Test fun dockSecond()=render("angkasa",1,4)
     @Test fun iconDock()=render("senyap",2,0)

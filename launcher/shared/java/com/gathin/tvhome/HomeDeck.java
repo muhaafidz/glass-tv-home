@@ -22,11 +22,12 @@ final class HomeDeck extends FrameLayout {
         default Features features(){return null;}
         default ShortcutStyle shortcuts(){
             Features f=features();
-            return f==null?ShortcutStyle.ORIGINAL:new ShortcutStyle(f.capacity(),f.presentation(),f.stars(),f.glow());
+            return f==null?ShortcutStyle.ORIGINAL:f.shortcuts();
         }
         int count();
         String label(int index);
         Drawable art(int index);
+        default Drawable cachedArt(int index){return null;}
         void open(int index, View source);
         void pin(int index);
         default String key(int index){return Integer.toString(index);}
@@ -48,6 +49,12 @@ final class HomeDeck extends FrameLayout {
     private final TextView clock, date, counter, status, info, brand;
     private ShortcutStyle options;
     private final View halo;
+    private final FocusTint tint;
+    private final TextView[] badges=new TextView[DeckNav.SIZE];
+    private final int[] geometry={-1,-1,-1,-1,-1,-1};
+    private final Drawable[] resting=new Drawable[DeckNav.SIZE], active=new Drawable[DeckNav.SIZE];
+    private final android.view.animation.Interpolator liftCurve=new android.view.animation.DecelerateInterpolator();
+    private final Runnable loadVisible=this::loadVisibleArtwork;
     private final int[] colours=new int[DeckNav.SIZE];
     private final LayoutParams[] originalArt=new LayoutParams[DeckNav.SIZE];
     private final LayoutParams[] originalNames=new LayoutParams[DeckNav.SIZE];
@@ -88,6 +95,9 @@ final class HomeDeck extends FrameLayout {
         bold=getResources().getFont(R.font.outfit_bold);
         setClipChildren(false);
         setBackground(style.artwork(ctx));
+        tint=new FocusTint(ctx);
+        halo=new View(ctx);
+        addView(tint,new LayoutParams(-1,-1));
         boolean sea=style.sea;
         brand=label(this, "glass tv", 23,bold,style.text,52,34,302,40);
         brand.setAutoSizeTextTypeUniformWithConfiguration(px(14),px(23),1,TypedValue.COMPLEX_UNIT_PX);
@@ -100,6 +110,7 @@ final class HomeDeck extends FrameLayout {
             else host.tools();
         });
         status.setOnFocusChangeListener((v,f)-> {
+            if(f){tint.select(0);halo.setVisibility(INVISIBLE);}
             status.setTextColor(f ? style.selected : style.text);
             status.setBackground(DeckStyle.box(f ? (sea ? 0xffffffff : style.accent) :
                     (sea ? 0xdc041544 : 0),px(20),0,0));
@@ -136,7 +147,6 @@ final class HomeDeck extends FrameLayout {
             line.setBackgroundColor((style.text & 0xffffff)|0x30000000);
             addView(line,rect(53,458,854,1));
         }
-        halo=new View(ctx);
         halo.setVisibility(INVISIBLE);
         addView(halo,rect(0,0,1,1));
         for (int i=0;i<cells.length;i++) {
@@ -152,6 +162,11 @@ final class HomeDeck extends FrameLayout {
             else if (style.forest) addView(cell,rect(456+(i%2)*231,117+(i/2)*108,219,90));
             else addView(cell,rect(333+(i%3)*196,119+(i/3)*161,180,145));
             ImageView art=icons[i]=new ImageView(ctx);
+            art.setOutlineProvider(new android.view.ViewOutlineProvider(){
+                @Override public void getOutline(View v, android.graphics.Outline o){
+                    o.setRoundRect(0,0,v.getWidth(),v.getHeight(),px(style.sea?6:10));
+                }
+            });
             art.setScaleType(ImageView.ScaleType.FIT_CENTER);
             cell.addView(art,style.dock?rect(39,13,54,50):style.forest?rect(17,21,48,48):sea?rect(21,10,41,36):rect(20,17,74,60));
             TextView name;
@@ -168,6 +183,15 @@ final class HomeDeck extends FrameLayout {
             originalArt[i]=(LayoutParams)art.getLayoutParams();
             originalNames[i]=(LayoutParams)name.getLayoutParams();
             names[i]=name;
+            TextView badge=badges[i]=label(cell,"★",13,bold,0xffffe2a2,
+                    sea?277:style.forest?169:style.dock?99:146,sea?17:10,22,22);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(DeckStyle.box(0xe60b1422,px(11),0,0));
+            badge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            int radius=px(style.forest?45:style.dock?24:16);
+            resting[i]=sea?null:DeckStyle.box(style.tile,radius,style.signature&&!style.quiet?px(1):0,
+                    "kaca".equals(style.look)?0xddffffff:(style.accent&0xffffff)|0x55000000);
+            active[i]=sea?new Blade():DeckStyle.box(style.accent,radius,px(3),style.text);
             name.setLetterSpacing(sea?-.035f:-.012f);
             if (sea) name.getPaint().setTextSkewX(-.16f);
             name.setAutoSizeTextTypeUniformWithConfiguration(px(sea?17:14),px(sea?30:style.dock?17:20),1,TypedValue.COMPLEX_UNIT_PX);
@@ -246,9 +270,27 @@ final class HomeDeck extends FrameLayout {
         return app<host.count()?app:-1;
     }
 
-    void bind() {
+    void bind(){bind(false);}
+
+    // On rapid page changes only the final page should enqueue missing artwork.
+    private void loadVisibleArtwork(){
+        for(int i=0;i<cells.length;i++){
+            int app=appIndex(i);
+            if(app<0 || keys[i]==null || icons[i].getDrawable()!=null || !keys[i].equals(host.key(app)))continue;
+            Drawable art=host.art(app);
+            if(art!=null)updateIcon(keys[i],art);
+        }
+    }
+    @Override protected void onDetachedFromWindow(){
+        removeCallbacks(loadVisible);
+        super.onDetachedFromWindow();
+    }
+    private void bind(boolean paging) {
+        removeCallbacks(loadVisible);
+        boolean defer=paging && isAttachedToWindow();
         binding=true;
         options=host.shortcuts();
+        tint.select(0);
         halo.setVisibility(INVISIBLE);
         if (empty && host.count()>0) selected=0;
         empty=host.count()==0;
@@ -276,23 +318,33 @@ final class HomeDeck extends FrameLayout {
             if (!show) { icons[i].setImageDrawable(null); continue; }
             String text=app>=0?host.label(app):i==4?all+" · "+host.count():
                     tr("Settings","Tetapan","Pengaturan");
-            if(!minimal && options.stars && app>=0 && host.pinned(app)) text="★ "+text;
+            boolean pinned=!minimal && options.stars && app>=0 && host.pinned(app);
+            boolean badge=pinned && options.presentation!=ShortcutStyle.DEFAULT;
+            badges[i].setVisibility(badge?VISIBLE:INVISIBLE);
+            if(pinned && !badge)text="★ "+text;
             names[i].setText(style.sea?text.toUpperCase(Locale.forLanguageTag(lang)):text);
-            cells[i].setContentDescription(text);
+            cells[i].setContentDescription(badge?"★ "+text:text);
             int mode=app>=0 && features!=null?features.icon(keys[i]):0;
             Drawable icon=mode==FeatureRules.LETTER?new LetterIcon(host.label(app),style.accent):
-                    app>=0?host.art(app):getContext().getDrawable(i==4?R.drawable.glass_library:R.drawable.glass_controls);
+                    app>=0?(defer?host.cachedArt(app):host.art(app)):getContext().getDrawable(i==4?R.drawable.glass_library:R.drawable.glass_controls);
             if (icon!=null && icon.getConstantState()!=null) icon=icon.getConstantState().newDrawable(getResources());
             arrange(i,app>=0);
             icons[i].setImageDrawable(icon);
-            colours[i]=options.glow?FocusHalo.sample(icon,style.accent):style.accent;
+            colours[i]=options.glow || options.adaptive?FocusHalo.sample(icon,style.accent):style.accent;
             paint(i,cells[i].hasFocus());
         }
         binding=false;
+        if(defer)postDelayed(loadVisible,55);
         updateCounter();
     }
 
     private void arrange(int slot,boolean app){
+        int mode=app?options.presentation:ShortcutStyle.DEFAULT;
+        if(geometry[slot]==mode)return;
+        geometry[slot]=mode;
+        ImageView image=icons[slot];
+        boolean banner=mode==ShortcutStyle.BANNERS;
+        image.setClipToOutline(banner);
         LayoutParams art=originalArt[slot],name=originalNames[slot];
         if(app && options.presentation==ShortcutStyle.ICONS){
             art=style.sea?rect(146,6,44,44):style.dock?rect(34,25,64,64):
@@ -300,14 +352,15 @@ final class HomeDeck extends FrameLayout {
         }else if(app && options.presentation==ShortcutStyle.BANNERS){
             if(style.sea){art=rect(20,7,75,42);name=rect(106,0,238,56);}
             else if(style.forest){art=rect(16,19,92,52);name=rect(116,0,92,90);}
-            else if(style.dock){art=rect(11,9,110,62);name=rect(6,72,120,35);}
-            else {art=rect(14,9,152,85);name=rect(14,95,152,40);}
+            else if(style.dock){art=rect(6,6,120,68);name=rect(6,74,120,35);}
+            else {art=rect(7,7,166,93);name=rect(13,100,154,39);}
         }
         icons[slot].setLayoutParams(art);
         names[slot].setLayoutParams(name);
     }
 
     private void highlight(int slot){
+        tint.select(options.adaptive && appIndex(slot)>=0?colours[slot]:0);
         if(!options.glow || appIndex(slot)<0){halo.setVisibility(INVISIBLE);return;}
         LayoutParams box=(LayoutParams)cells[slot].getLayoutParams();
         int pad=px(style.sea?10:18);
@@ -326,7 +379,7 @@ final class HomeDeck extends FrameLayout {
             icons[i].setImageDrawable(state==null?drawable:state.newDrawable(getResources()));
             if(options.presentation==ShortcutStyle.ICONS || style.quiet && !library && !cells[i].hasFocus())
                 names[i].setVisibility(INVISIBLE);
-            if(options.glow){
+            if(options.glow || options.adaptive){
                 colours[i]=FocusHalo.sample(drawable,style.accent);
                 if(cells[i].hasFocus())highlight(i);
             }
@@ -345,17 +398,14 @@ final class HomeDeck extends FrameLayout {
         else LetterIcon.style(icons[slot],host.features()==null?0:host.features().icon(keys[slot]));
         Drawable art=icons[slot].getDrawable();
         if(art instanceof LetterIcon)((LetterIcon)art).focus(focused&&!style.sea,style.selected);
-        if (style.sea) {
-            cell.setBackground(focused?new Blade():null);
-        } else {
-            cell.setBackground(DeckStyle.box(focused?style.accent:style.tile,px(style.forest?45:style.dock?24:16),
-                    focused?px(3):style.signature&&!style.quiet?px(1):0,
-                    focused?style.text:"kaca".equals(style.look)?0xddffffff:(style.accent&0xffffff)|0x55000000));
-        }
+        Drawable background=focused?active[slot]:resting[slot];
+        if(cell.getBackground()!=background)cell.setBackground(background);
         cell.animate().cancel();
         float lift=style.sea&&focused?px(13):0;
         float scale=!style.sea&&focused?1.035f:1f;
-        if (motion && cell.isLaidOut()) cell.animate().translationX(lift).scaleX(scale).scaleY(scale).setDuration(130).start();
+        if (motion && !options.light && !binding && cell.isLaidOut()) cell.animate()
+                .translationX(lift).scaleX(scale).scaleY(scale).setInterpolator(liftCurve)
+                .setDuration(focused?145:95).start();
         else {cell.setTranslationX(lift);cell.setScaleX(scale);cell.setScaleY(scale);}
     }
 
@@ -456,7 +506,7 @@ final class HomeDeck extends FrameLayout {
         if (next!=selected) {
             int before=pageStart();
             selected=next;
-            if (before!=pageStart()) bind();
+            if (before!=pageStart()) bind(true);
             focusCurrent();
         }
         return true;

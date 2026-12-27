@@ -104,8 +104,7 @@ final class DeckStyle {
                 case "mawar": background=0xff34182d; haze=0xffa44866; accent=0xffffc4d3; break;
                 default: background=0xff22162f; haze=0xffb55558; accent=0xffffca87;
             }
-            tile=android.graphics.Color.rgb((android.graphics.Color.red(background)+24),
-                    android.graphics.Color.green(background)+24,android.graphics.Color.blue(background)+24);
+            tile=0xff000000 | brighten(background>>16)<<16 | brighten(background>>8)<<8 | brighten(background);
             text=0xfffffaf2;
             selected=background;
             return;
@@ -132,6 +131,8 @@ final class DeckStyle {
                 background=0xfff1eee6; tile=0xfffffdf9; text=0xff242923; accent=0xff19483c; selected=0xffffffff;
         }
     }
+
+    private static int brighten(int channel){return Math.min(255,(channel&255)+24);}
 
     Drawable artwork(Context ctx) {
         if (quiet) return new android.graphics.drawable.ColorDrawable(background);

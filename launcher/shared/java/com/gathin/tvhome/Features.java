@@ -21,10 +21,13 @@ final class Features {
 
     private final ShelfOrder model;
     private final Runnable save;
+    private final boolean lowRam;
     Features(Activity owner,String lang,AppActions.Host host,ShelfOrder model,Runnable save){
         this.model=model;
         this.save=save;
         this.owner=owner;
+        ActivityManager am=owner.getSystemService(ActivityManager.class);
+        lowRam=am!=null && (am.isLowRamDevice() || am.getMemoryClass()<=128);
         this.host=host;
         retry=host::refreshCatalog;
         this.lang=lang;
@@ -33,13 +36,20 @@ final class Features {
     }
     private String tr(String en,String ms,String id){return DeckStyle.tr(lang,en,ms,id);}
     int capacity(){return model.capacity();}
-    int presentation(){return prefs.getInt("presentation",0);}
+    int presentation(){return FeatureRules.mode(prefs.getInt("presentation",0));}
     boolean stars(){return prefs.getBoolean("stars",true);}
+    int graphics(){return FeatureRules.mode(prefs.getInt("graphics",lowRam?1:0));}
+    boolean light(){return graphics()!=0;}
+    boolean safe(){return graphics()==2;}
+    boolean adaptive(){return prefs.getBoolean("adaptive",false);}
+    ShortcutStyle shortcuts(){
+        return new ShortcutStyle(capacity(),presentation(),stars(),glow(),adaptive(),light());
+    }
     boolean glow(){return prefs.getBoolean("glow",false);}
     boolean minimal(){return prefs.getBoolean("minimal",false);}
     boolean folders(){return prefs.getBoolean("folders",false);}
-    int icons(){return prefs.getInt("icons",0);}
-    int icon(String key){return FeatureRules.icon(icons(),prefs.getInt(ICON+key,-1));}
+    int icons(){return FeatureRules.mode(prefs.getInt("icons",0));}
+    int icon(String key){return safe()?FeatureRules.LETTER:FeatureRules.icon(icons(),prefs.getInt(ICON+key,-1));}
     String folderTitle(){return tr("Folders","Folder","Folder");}
     String heading(){return tr("Features","Ciri pilihan","Fitur");}
     private String on(boolean yes){return yes?tr("On","Aktif","Aktif"):tr("Off","Mati","Mati");}
@@ -79,7 +89,7 @@ final class Features {
         if(count>=0)prefs.edit().putInt("boot",count).apply();
     }
     void tryStartup(boolean setup,boolean child){
-        if(attempted || startup().isEmpty() || !owner.hasWindowFocus() || owner.isFinishing()
+        if(safe() || attempted || startup().isEmpty() || !owner.hasWindowFocus() || owner.isFinishing()
                 || owner.isDestroyed() || !homeVisit())return;
         int now=boot(),last=prefs.getInt("boot",-1);
         if(now<0 || now==last){attempted=true;return;}
@@ -99,7 +109,7 @@ final class Features {
             if(!prefs.edit().putInt("boot",now).commit() || !eligible)return;
             long current=installed(app);
             timer.post(()->{
-                if(interrupted || owner.isFinishing() || owner.isDestroyed() || !owner.hasWindowFocus()
+                if(safe() || interrupted || owner.isFinishing() || owner.isDestroyed() || !owner.hasWindowFocus()
                         || !homeVisit() || !app.equals(startup()) || !defaultHome()
                         || !host.startupAllowed() || !host.visible().contains(app))return;
                 if(FeatureRules.sameInstall(prefs.getLong("installed",-1),current))host.launch(app);
@@ -109,6 +119,7 @@ final class Features {
 
     private String startupState(String app){
         if(app.isEmpty())return on(false);
+        if(safe())return tr("Paused","Dijeda","Dijeda");
         if(boot()<0)return tr("Unsupported","Tidak disokong","Tidak didukung");
         if(!host.visible().contains(app))return tr("Unavailable","Tiada","Tidak tersedia");
         if(!FeatureRules.sameInstall(prefs.getLong("installed",-1),installed(app)))
@@ -183,8 +194,10 @@ final class Features {
                 tr("Choose the number of favourites, banners, stars and focus glow.",
                     "Pilih bilangan kegemaran, sepanduk, bintang dan cahaya fokus.",
                     "Pilih jumlah favorit, spanduk, bintang dan cahaya fokus.")};
-        ControlPanel.show(owner,heading(),rows,index,(view,i)->view.feature(i,rows[i],notes[i],
-                i==0?minimal():i==1?folders():i==2?icons()!=0:i==3&&!app.isEmpty(),icons()),i->{
+        ControlPanel.show(owner,heading(),rows,index,(view,i)->{
+            if(i==6)view.shortcuts(shortcuts(),rows[i],notes[i]);
+            else view.feature(i,rows[i],notes[i],i==0?minimal():i==1?folders():i==2?icons()!=0:i==3&&!app.isEmpty(),icons());
+        },i->{
             switch(i){
                 case 0: prefs.edit().putBoolean("minimal",!minimal()).apply();changed(i);break;
                 case 1: folderOptions();break;
@@ -203,32 +216,63 @@ final class Features {
     }
     private String shortcutsTitle(){return tr("Home shortcuts","Pintasan utama","Pintasan beranda");}
 
-    private void shortcuts(int focus){
+    void quick(){shortcuts(0,()->{});}
+    private void shortcuts(int focus){shortcuts(focus,()->panel(6));}
+
+    private void shortcuts(int focus,Runnable exit){
         String[] modes={tr("Default","Asal","Bawaan"),tr("Banners","Sepanduk","Spanduk"),tr("Icons only","Ikon sahaja","Ikon saja")};
+        String[] graphics={tr("Standard","Standard","Standar"),tr("Low memory","Memori rendah","Memori rendah"),
+                tr("Safe graphics","Grafik selamat","Grafis aman")};
         String[] labels={tr("Favourites","Kegemaran","Favorit"),tr("Artwork","Paparan","Tampilan"),
-                tr("Pin stars","Bintang kegemaran","Bintang favorit"),tr("Focus glow","Cahaya fokus","Cahaya fokus")};
-        String[] rows={labels[0]+"   ·   "+capacity(),labels[1]+"   ·   "+modes[presentation()],
-                labels[2]+"   ·   "+on(stars()),labels[3]+"   ·   "+on(glow())};
-        DeckMenu.show(owner,shortcutsTitle(),rows,-1,i->{
-            if(i<2){
-                String[] values=i==0?new String[]{"4","6","8","12"}:modes;
-                int current=i==0?Arrays.asList(values).indexOf(String.valueOf(capacity())):presentation();
-                DeckMenu.show(owner,labels[i],values,current,n->{
+                tr("Pin stars","Bintang kegemaran","Bintang favorit"),tr("Focus glow","Cahaya fokus","Cahaya fokus"),
+                tr("Graphics","Grafik","Grafis"),tr("Adaptive tint","Warna adaptif","Warna adaptif")};
+        String[] hints={
+                tr("Choose 4, 6, 8 or 12. Smaller groups keep your extra pins.","Pilih 4, 6, 8 atau 12. Pin tambahan disimpan.","Pilih 4, 6, 8 atau 12. Pin tambahan disimpan."),
+                tr("TV banners use icons when artwork is missing. Initials take priority.","Ikon mengganti sepanduk jika tiada. Huruf diutamakan.","Ikon menggantikan spanduk jika tidak ada. Inisial diutamakan."),
+                tr("Mark pinned apps. Minimal mode and Senyap hide stars.","Tanda aplikasi disemat. Mod minimal dan Senyap menyembunyikan bintang.","Tandai favorit. Mode minimal dan Senyap menyembunyikan bintang."),
+                tr("Use the focused app’s colour around its tile.","Serlahkan petak dengan warna aplikasi.","Sorot ubin dengan warna aplikasi."),
+                tr("Smaller artwork cache. Pauses glow and adaptive tint without changing your choices.","Cache lebih kecil. Cahaya dan warna adaptif dijeda.","Cache lebih kecil. Cahaya dan warna adaptif dijeda."),
+                tr("Tint the background with the focused app’s colour.","Warnakan latar mengikut aplikasi.","Warnai latar sesuai aplikasi.")};
+        boolean[] enabled={false,false,stars(),glow(),light(),adaptive()};
+        String[] keys={"capacity","presentation","stars","glow","graphics","adaptive"};
+        String[] rows=new String[host.classic()?5:6];
+        for(int n=0;n<rows.length;n++){
+            String value=n==0?String.valueOf(capacity()):n==1?modes[presentation()]:n==4?graphics[graphics()]:on(enabled[n]);
+            if((n==3 || n==5) && enabled[n] && light())value=tr("Paused","Dijeda","Dijeda");
+            rows[n]=labels[n]+"   ·   "+value;
+        }
+        ControlPanel.show(owner,shortcutsTitle(),rows,focus,
+                (view,i)->view.shortcuts(shortcuts(),rows[i],hints[i]),i->{
+            String[] values=i==0?new String[]{"4","6","8","12"}:i==1?modes:i==4?graphics:new String[]{on(false),on(true)};
+            int current=i==0?Arrays.asList(values).indexOf(String.valueOf(capacity())):i==1?presentation():i==4?graphics():enabled[i]?1:0;
+            String[] choices=values.clone();
+            choices[current]="✓   "+choices[current];
+            ControlPanel.show(owner,labels[i],choices,current,(view,n)->{
+                boolean low=i==4?n!=0:light();
+                ShortcutStyle sample=new ShortcutStyle(i==0?Integer.parseInt(values[n]):capacity(),i==1?n:presentation(),
+                        i==2?n==1:stars(),i==3?n==1:glow(),i==5?n==1:adaptive(),low);
+                String note=low && (i==3 || i==5)?hints[4]:hints[i];
+                if(i==4 && n==2)note=tr("Use initials and pause startup launch. Keeps your settings.",
+                        "Guna huruf dan jeda aplikasi mula. Tetapan disimpan.",
+                        "Gunakan inisial dan jeda aplikasi awal. Pengaturan disimpan.");
+                if(i==4 && n==0)note=tr("Full artwork detail. Use your saved effects.","Paparan penuh dengan kesan pilihan.","Tampilan penuh dengan efek pilihan.");
+                view.shortcuts(sample,labels[i]+"   ·   "+values[n],note);
+            },n->{
+                if(n!=current){
                     if(i==0){
                         model.capacity(Integer.parseInt(values[n]));
-                        prefs.edit().putInt("capacity",capacity()).apply();
+                        prefs.edit().putInt(keys[i],capacity()).apply();
                         host.changed(null);
-                    }else prefs.edit().putInt("presentation",n).apply();
+                    }else if(i==1 || i==4){
+                        prefs.edit().putInt(keys[i],n).apply();
+                        if(i==4 && n==2)cancelStartup();
+                    }
+                    else prefs.edit().putBoolean(keys[i],n==1).apply();
                     host.featureChanged();
-                    shortcuts(i);
-                }).setOnCancelListener(d->shortcuts(i));
-            }else{
-                if(i==2)prefs.edit().putBoolean("stars",!stars()).apply();
-                else prefs.edit().putBoolean("glow",!glow()).apply();
-                host.featureChanged();
-                shortcuts(i);
-            }
-        },focus).setOnCancelListener(d->panel(6));
+                }
+                shortcuts(i,exit);
+            }).setOnCancelListener(d->shortcuts(i,exit));
+        }).setOnCancelListener(d->exit.run());
     }
 
     private void changed(int index){
@@ -239,7 +283,7 @@ final class Features {
         boolean global=key==null;
         List<String> labels=new ArrayList<>(Arrays.asList(styles()));
         if(!global)labels.add(0,tr("Follow theme","Ikut tema","Ikuti tema"));
-        int active=global?icons():prefs.getInt(ICON+key,-1)+1;
+        int active=global?icons():Math.max(0,Math.min(3,prefs.getInt(ICON+key,-1)+1));
         DeckMenu.show(owner,tr("App icons","Ikon aplikasi","Ikon aplikasi"),labels.toArray(new String[0]),active,n->{
             if(global){
                 prefs.edit().putInt("icons",n).apply();

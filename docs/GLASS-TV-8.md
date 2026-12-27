@@ -1,6 +1,6 @@
 # Glass TV 8.0 · Android TV release candidate
 
-**Private testing only.** This branch builds 8.0.0-rc8. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
+**Private testing only.** This branch builds 8.0.0-rc9. The published download, updater feed and TV installation scripts still point at the earlier public release. There are no changes to webOS. No paid product has been published.
 
 ## Which build to try
 
@@ -11,7 +11,7 @@
 | Home screens | Lautan, Petak, Ufuk, Rimba, Kaca, Senyap, Angkasa, Warisan | Lautan, Petak, Ufuk, Rimba, Kaca, Senyap, Angkasa, Warisan, Tenang, Sorot |
 | Apps | Installed TV apps exposing a Leanback launch activity | Existing app discovery, profiles and locks |
 | Local services | Clock and date | Includes network weather, prayer, daily reading and device tools |
-| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc8 |
+| Distribution | Standalone APK for tests and unsigned AAB for release preparation | Test APK or companion installer 1.2.0-rc9 |
 | Android | TV with Android 8 or later, targets API 36 | Android 8 or later, targets API 34 |
 
 Use Studio to try the design alongside an existing installation. Open it from Apps and leave default Home unchanged for the first test. Some manufacturers restrict launcher selection. If the TV supports it, use **Settings → Default home** to choose a launcher. Select the previous launcher again before removing Studio. Android settings names vary by device. Avoid disabling the original launcher. If the default picker is unavailable, open Studio as an app.
@@ -26,6 +26,22 @@ Use Studio to try the design alongside an existing installation. Open it from Ap
 4. Choose **Settings → My apps** for the full list. Restore a hidden app from **My apps → Restore hidden apps** in Home or **Hidden apps** in Studio. Hiding an icon does not uninstall an app. Child Mode has independent restrictions and Home requires its PIN to manage apps while active. App order is shared on the TV. Each edition keeps its own data.
 5. In all eight shared layouts, press Menu or move up from the first row to the top-right control and press OK. Use All apps to browse beyond the shortcuts. Back returns to the shortcuts. Studio only shows apps with a TV launch activity.
 6. Select **Settings → Run setup again** in Studio. In Home open **Appearance → Run setup again**. Existing Home installations with launch history skip first-run setup. Fixed layouts hide grid size, compact layout and wallpaper controls. Daily reading moves to the quick menu if enabled.
+
+## RC9 · Quick settings and graphics
+
+Hold Menu for at least half a second and release to open **Home shortcuts**. On remotes without this key, open **Settings → Features → Home shortcuts**. Home requires the existing PIN in Child Mode. Select a row and move through the choices to preview them with sample tiles. OK saves one choice. Back cancels the current choice.
+
+**Adaptive tint** adds the focused app’s colour to the background in the eight shared themes. Tenang and Sorot retain their own ambient effects. Minimal mode and Senyap suppress favourite stars. A pin badge keeps stars visible in the banner and icon presentations on other shared themes.
+
+| Graphics mode | Behaviour |
+|---|---|
+| Standard | Up to 6 MiB of cached app artwork. Banners up to 420 px, icons up to 192 px. |
+| Low memory | Up to 2 MiB of cached app artwork. Banners up to 288 px, icons up to 128 px. Pauses focus glow and adaptive tint. |
+| Safe graphics | Uses the low memory budget, substitutes initials for app artwork and pauses automatic startup launch. Return to Standard or Low memory to restore saved preferences. |
+
+Artwork budgets also stay within one sixteenth of the app heap. They cover the app artwork cache only. Android reports whether the device is low RAM. RC9 defaults to Low memory on such devices and on devices with a memory class of 128 MiB or less. The user can override this. Safe graphics is a manual troubleshooting option available from the running launcher.
+
+RC9 uses version codes 88 for the two launchers and 13 for the installer. Upgrade over matching RC8 test builds. Public update channels remain unchanged.
 
 ## RC8 · Home shortcuts
 
@@ -94,7 +110,7 @@ Open **Settings → Features** in either edition. Minimal mode, folders, icon st
 - Weather and air quality have separate observation times. The dashboard dates the last good forecast. A dash indicates unavailable data. Studio remains offline and does not include those services.
 - Pair phone uploads with the current QR code. Closing the dialog ends that session. The link grants access to the corresponding transfer page, including photo management on the wallpaper page. Use only on trusted private Wi-Fi. HTTP does not encrypt traffic. Keep the QR and URL private.
 
-### Manual RC8 checks still required
+### Manual RC9 checks still required
 
 | Scenario | Expected result |
 |---|---|
@@ -142,7 +158,7 @@ cd launcher
 bash gradlew --no-daemon -Pstudio testReleaseUnitTest lintRelease assembleRelease :studio:bundleRelease
 bash verify-release.sh
 unzip -p installer/build/outputs/apk/release/installer-release.apk assets/glass-tv-home.apk | cmp - app/build/outputs/apk/release/app-release.apk
-bash gradlew -Psnapshots :app:verifyPaparazziDebug --tests '*.DeckSnapshots' --tests '*.ShortcutSnapshots'
+bash gradlew -Psnapshots :app:verifyPaparazziDebug --tests '*.DeckSnapshots' --tests '*.ShortcutSnapshots' --tests '*.HdSnapshots' --tests '*.UhdSnapshots'
 ```
 
 The Studio release bundle is generated at `launcher/studio/build/outputs/bundle/release/studio-release.aab`. Protect the upload key and sign a final bundle with Android Studio or jarsigner. Enrol the intended package in Play App Signing and use the internal track first. Studio builds separately from the Home distribution signing policy. Increment the version code for subsequent uploads. Home needs its original signing identity to upgrade existing installs. See `launcher/signing.gradle`.
@@ -153,4 +169,4 @@ The Studio release bundle is generated at `launcher/studio/build/outputs/bundle/
 - [ ] Verify cold start, first-run Back and Skip, reboot, focus restoration, app launch and return, long OK, removal of pinned apps, empty app list, 1–3 apps, 7+ apps and long labels on real remotes. Include a remote without a Menu button.
 - [ ] Check all three languages, 12/24-hour clocks, reduced motion, all palettes, overscan and readability at viewing distance on a low-memory 720p TV, a 1080p TV and a 4K device. Measure startup, heap and frame timing on hardware. Test sleep and wake.
 - [ ] Verify optional Home assignment and recovery on each advertised model. Test purchase, reinstall, signed upgrade and refund through the intended store. Publish support terms, device limits, privacy information and authentic device screenshots. Review the proposed icon, TV banner and feature art in `launcher/studio/branding`. Native previews in this repo use sample data.
-- [ ] Keep Home and the installer out of the Studio listing. Confirm commercial rights for network services and media. Review phone pairing, updates, privileged actions and signing separately before selling Home. See [RC8 verification](RC8-VERIFICATION.md).
+- [ ] Keep Home and the installer out of the Studio listing. Confirm commercial rights for network services and media. Review phone pairing, updates, privileged actions and signing separately before selling Home. See [RC9 verification](RC9-VERIFICATION.md).

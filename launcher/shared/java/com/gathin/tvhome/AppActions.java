@@ -9,6 +9,7 @@ import java.util.*;
 
 final class AppActions {
     interface Host {
+        default boolean classic(){return false;}
         List<String> visible();
         String label(String id);
         void changed(String focus);

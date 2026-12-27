@@ -34,7 +34,10 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
         public boolean inCatalog(String key){return !catalogReady || byKey.containsKey(key);}
         public boolean startupAllowed(){return catalogReady && prefs.getBoolean("ready",false);}
         public void refreshCatalog(){refresh();}
-        public void featureChanged(){deck.bind();}
+        public void featureChanged(){
+            icons.configure(actions.features.light());
+            deck.bind();
+        }
         public void launch(String id){
             int index=visible().indexOf(id);
             if(index>=0)open(index,deck);
@@ -92,12 +95,14 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     }
 
     private void drawHome() {
+        String focus=deck==null?null:deck.focusedKey();
         actions=new AppActions(this,language,host);
+        icons.configure(actions.features.light());
         apps=new ArrayList<>(catalog);
         actions.model.apply(apps,app->app.key);
         deck=new HomeDeck(this,new DeckStyle(look,color(look),DeckStyle.arrangement(this,look)),language,!reduced,this);
         setContentView(deck);
-        deck.focusCurrent();
+        deck.restore(focus);
         handler.removeCallbacks(tick);
         tick.run();
     }
@@ -138,8 +143,15 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
             List<Tile> found=new ArrayList<>();
             Set<String> seen=new HashSet<>();
-            for (ResolveInfo info:pm.queryIntentActivities(query,0)) {
-                if (info.activityInfo==null || !info.activityInfo.exported || getPackageName().equals(info.activityInfo.packageName)) continue;
+            List<ResolveInfo> resolved;
+            try{resolved=pm.queryIntentActivities(query,0);}
+            catch(RuntimeException unavailable){
+                // Keep the last good catalog. A failed query must not trigger startup or forget pins.
+                android.util.Log.w("GlassTV","Catalog unavailable",unavailable);
+                return;
+            }
+            for (ResolveInfo info:resolved) {
+                if (info==null || info.activityInfo==null || info.activityInfo.applicationInfo==null || !info.activityInfo.exported || getPackageName().equals(info.activityInfo.packageName)) continue;
                 if(request!=generation)return;
                 String key=new ComponentName(info.activityInfo.packageName,info.activityInfo.name).flattenToString();
                 if(!seen.add(key))continue;
@@ -174,10 +186,17 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
     public boolean pinned(int i){return actions.model.pinned(key(i));}
     public boolean studio(){return true;}
     public String label(int i){return apps.get(i).label;}
+    private String artToken(Tile app,boolean banner){
+        return (banner?"banner/":"icon/")+icons.limit(banner)+"/"+app.key+"@"+app.source;
+    }
+    public Drawable cachedArt(int i){
+        return icons.get(artToken(apps.get(i),actions.features.presentation()==ShortcutStyle.BANNERS));
+    }
     public Drawable art(int i){
         Tile app=apps.get(i);
         boolean banner=actions.features.presentation()==ShortcutStyle.BANNERS;
-        String token=(banner?"banner/":"icon/")+app.key+"@"+app.source;
+        String token=artToken(app,banner);
+        int bannerLimit=icons.limit(true),iconLimit=icons.limit(false);
         Drawable icon=icons.get(token);
         if(icon==null && loading.add(token)) worker.execute(()->{
             Drawable result=null;
@@ -186,10 +205,14 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
             boolean wide=result!=null;
             if(!wide)try {result=app.activity.loadIcon(getPackageManager());}
             catch(RuntimeException unavailable){result=getPackageManager().getDefaultActivityIcon();}
-            final Drawable loaded=ArtworkCache.fit(result,getResources(),wide?420:192);
+            Drawable image=ArtworkCache.fit(result,getResources(),wide?bannerLimit:iconLimit);
+            if(image==null && wide)try{
+                image=ArtworkCache.fit(app.activity.loadIcon(getPackageManager()),getResources(),iconLimit);
+            }catch(RuntimeException ignored){}
+            final Drawable loaded=image!=null?image:ArtworkCache.fit(getPackageManager().getDefaultActivityIcon(),getResources(),iconLimit);
             handler.post(()->{
                 loading.remove(token);
-                if(isDestroyed() || loaded==null || byKey.get(app.key)!=app)return;
+                if(isDestroyed() || actions.features.safe() || loaded==null || byKey.get(app.key)!=app || bannerLimit!=icons.limit(true))return;
                 icons.put(token,loaded);
                 if(banner==(actions.features.presentation()==ShortcutStyle.BANNERS))deck.updateIcon(app.key,loaded);
             });
@@ -319,7 +342,10 @@ public final class StudioActivity extends Activity implements HomeDeck.Host {
         int key=event.getKeyCode();
         if (key==KeyEvent.KEYCODE_MENU || key==KeyEvent.KEYCODE_BACK || key==KeyEvent.KEYCODE_ESCAPE) {
             if (event.getAction()==KeyEvent.ACTION_UP) {
-                if (key==KeyEvent.KEYCODE_MENU) settings();
+                if(event.isCanceled())return true;
+                if(key==KeyEvent.KEYCODE_MENU && FeatureRules.quickMenu(event.getDownTime(),event.getEventTime(),false))
+                    actions.features.quick();
+                else if (key==KeyEvent.KEYCODE_MENU) settings();
                 else back();
             }
             return true;

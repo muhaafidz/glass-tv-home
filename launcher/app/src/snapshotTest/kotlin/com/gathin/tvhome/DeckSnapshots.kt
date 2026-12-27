@@ -64,9 +64,12 @@ class DeckSnapshots {
     @Test fun shortcutSettings(){
         val root=android.widget.FrameLayout(paparazzi.context)
         root.setBackgroundColor(0xff080f19.toInt())
-        root.addView(DeckMenu(paparazzi.context,"Home shortcuts",arrayOf("Favourites   ·   12","Artwork   ·   Banners",
-            "Pin stars   ·   Off","Focus glow   ·   On"),-1) {},
-            android.widget.FrameLayout.LayoutParams(780,-2,android.view.Gravity.CENTER))
+        val rows=arrayOf("Favourites   ·   12","Artwork   ·   Banners","Pin stars   ·   On","Focus glow   ·   On",
+            "Graphics   ·   Standard","Adaptive tint   ·   On")
+        val panel=ControlPanel(paparazzi.context,"Home shortcuts",rows,1,
+            {view,i -> view.shortcuts(ShortcutStyle(12,1,true,true,true,false),rows[i],
+                "TV banners use icons when artwork is missing. Initials take priority.") },{})
+        root.addView(panel,android.widget.FrameLayout.LayoutParams(1692,912,android.view.Gravity.CENTER))
         paparazzi.snapshot(root)
     }
     @Test fun largeHome() = render(false,"ais",true,true,"kaca",101)

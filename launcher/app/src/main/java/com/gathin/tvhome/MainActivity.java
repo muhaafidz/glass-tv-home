@@ -242,6 +242,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private AppActions actions;
     private void createActions(){
         actions=new AppActions(this,AppLanguage.getLanguage(this),new AppActions.Host(){
+            public boolean classic(){return !useDeck;}
             public List<String> visible(){
                 List<String> ids=new ArrayList<>();
                 for(int i=0;i<=adapter.lastMovable();i++) ids.add(adapter.keyAt(i));
@@ -257,6 +258,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public boolean startupAllowed(){return !ChildModeManager.isChildModeEnabled(MainActivity.this) && !settingUp();}
             public void refreshCatalog(){reloadApps(false);}
             public void featureChanged(){
+                applyArtworkBudget();
                 applyMinimal();
                 if(deck!=null)deck.bind();
                 else adapter.notifyDataSetChanged();
@@ -272,7 +274,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         adapter.shelf=actions.model;
         adapter.features=actions.features;
+        adapter.setReducedMotion(reducedMotion);
+        applyArtworkBudget();
         applyMinimal();
+    }
+
+    private void applyArtworkBudget(){
+        boolean light=actions.features.light();
+        adapter.configureArtwork(light);
+        if(grid!=null)grid.setItemViewCacheSize(light?4:12);
     }
 
     private void applyMinimal(){
@@ -354,6 +364,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 AppLanguage.getLanguage(this), !reducedMotion, new HomeDeck.Host() {
             public int count() { return adapter.lastMovable()+1; }
             public String label(int i) { return adapter.nameAt(i); }
+            public android.graphics.drawable.Drawable cachedArt(int i){return adapter.cachedDeckArt(i);}
             public android.graphics.drawable.Drawable art(int i) {
                 return adapter.deckArt(i);
             }
@@ -2770,6 +2781,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 dismissScreensaver();
             }
             return true;
+        }
+        if(openMenu==null && actions!=null && event.getKeyCode()==KeyEvent.KEYCODE_MENU
+                && event.getAction()==KeyEvent.ACTION_UP){
+            if(event.isCanceled())return true;
+            if(FeatureRules.quickMenu(event.getDownTime(),event.getEventTime(),false)){
+                manageSafely(actions.features::quick);
+                return true;
+            }
         }
         if(deck==null && openMenu==null && actions!=null && hasFolders() && event.getKeyCode()==KeyEvent.KEYCODE_MENU){
             if(event.getAction()==KeyEvent.ACTION_UP)openFolders();

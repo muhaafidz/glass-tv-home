@@ -377,7 +377,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
 
     @Override
     public void onBindViewHolder(@NonNull Holder h, int position) {
-        h.reducedMotion = this.reducedMotion;
+        h.reducedMotion = this.reducedMotion || features!=null && features.light();
         Entry e = items.get(position);
         h.name.setText(e.name);
         boolean pinned=shelf!=null && shelf.pinned(keyAt(position));
@@ -394,7 +394,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         LetterIcon.style(h.banner,mode);
         LetterIcon.style(h.icon,mode);
         Drawable art=mode==FeatureRules.LETTER?new LetterIcon(e.name,Design.ACCENT):art(e);
-        h.halo=features!=null && features.glow() && position<=lastMovable()?
+        h.halo=features!=null && features.glow() && !features.light() && position<=lastMovable()?
                 new FocusHalo(FocusHalo.sample(art,Design.ACCENT),6*density,cornerRadius(h.card.getLayoutParams().width,density)):null;
         h.card.setForeground(focused?h.halo:null);
         if (mode!=FeatureRules.LETTER && e.bannerArt && art!=null) {
@@ -537,10 +537,26 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         for(int i=0;i<items.size();i++)positions.put(keyAt(i),i);
     }
 
+    void configureArtwork(boolean light){
+        artwork.configure(light);
+        for(Entry e:items){
+            e.spot=null;
+            if(e.kind==Entry.APP)e.ambient=0;
+        }
+    }
+    private String artToken(Entry e,boolean iconsOnly){
+        return (iconsOnly?"icon/":"banner/")+artwork.limit(!iconsOnly)+"/"+e.token;
+    }
+    Drawable cachedDeckArt(int position){
+        if(position<0 || position>=items.size())return null;
+        Entry e=items.get(position);
+        return e.source==null?e.icon:artwork.get(artToken(e,features!=null && features.presentation()==ShortcutStyle.ICONS));
+    }
     private Drawable art(Entry e){
         if(e.source==null)return e.icon;
+        if(features!=null && features.safe())return new LetterIcon(e.name,Design.ACCENT);
         boolean iconsOnly=features!=null && features.presentation()==ShortcutStyle.ICONS;
-        String token=iconsOnly?"icon/"+e.token:e.token;
+        String token=artToken(e,iconsOnly);
         Drawable cached=artwork.get(token);
         if(cached!=null){
             e.bannerArt=!iconsOnly && e.hasBanner;
@@ -548,19 +564,23 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         }
         if(token.equals(e.pending) || decoder.isShutdown())return null;
         e.pending=token;
+        int bannerLimit=artwork.limit(true),iconLimit=artwork.limit(false);
         decoder.execute(()->{
             PackageManager pm=ctx.getPackageManager();
             Drawable raw=null;
             if(!iconsOnly)try{raw=loadBanner(pm,e.source);}
             catch(RuntimeException unavailable){/* Try the icon instead. */}
-            final boolean wide=raw!=null;
+            Drawable banner=ArtworkCache.fit(raw,ctx.getResources(),bannerLimit);
+            final boolean wide=banner!=null;
             if(!wide)try{raw=e.source.loadIcon(pm);}
             catch(RuntimeException unavailable){raw=pm.getDefaultActivityIcon();}
-            Drawable image=ArtworkCache.fit(raw,ctx.getResources(),wide?420:192);
+            Drawable result=wide?banner:ArtworkCache.fit(raw,ctx.getResources(),iconLimit);
+            Drawable image=result!=null?result:ArtworkCache.fit(pm.getDefaultActivityIcon(),ctx.getResources(),iconLimit);
             main.post(()->{
                 if(!token.equals(e.pending))return;
                 e.pending=null;
-                if(decoder.isShutdown() || image==null)return;
+                if(decoder.isShutdown() || image==null || bannerLimit!=artwork.limit(true)
+                        || features!=null && features.safe())return;
                 String key=e.component.flattenToShortString();
                 int pos=positionOf(key);
                 if(pos<0 || items.get(pos)!=e)return;

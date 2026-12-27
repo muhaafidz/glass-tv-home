@@ -114,6 +114,23 @@ final class ControlPanel extends LinearLayout {
         return result;
     }
 
+    void shortcuts(ShortcutStyle style,String caption,String note){
+        picture.removeAllViews();
+        picture.addView(new ShortcutPreview(getContext(),style));
+        title.setSingleLine();
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(caption);
+        detail.setText(note);
+        chips.removeAllViews();
+        for(int i=0;i<style.capacity;i++){
+            View segment=new View(getContext());
+            segment.setBackground(DeckStyle.box(i<4?0xffa9eedb:0xff526b88,px(3),0,0));
+            LayoutParams lp=new LayoutParams(px(18),px(6));
+            lp.rightMargin=px(i%4==3?12:4);
+            chips.addView(segment,lp);
+        }
+    }
+
     void feature(int index,String caption,String note,boolean enabled,int mode){
         picture.removeAllViews();
         picture.addView(new View(getContext()){
